@@ -8,7 +8,7 @@ import pyodbc
 DWH_CONN_STR = (
     "DRIVER={ODBC Driver 18 for SQL Server};"
     "SERVER=sqlserver,1433;"
-    "DATABASE=lms_datawarehouse;"
+    "DATABASE=lms_datawarehouse_v2;"
     "UID=sa;"
     "PWD=SuperStrongPass123!;"
     "TrustServerCertificate=yes;"

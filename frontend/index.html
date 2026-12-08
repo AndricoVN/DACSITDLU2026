@@ -16,7 +16,7 @@
     <div id="loginView" class="auth-wrapper">
         <div class="glass-card login-card">
             <div class="login-brand">
-                <div class="brand-logo"><i class="fa-solid fa-graduation-cap"></i></div>
+                <div class="brand-logo"><img src="assets/logo-dlu.png" alt="Logo Trường Đại học Đà Lạt"></div>
                 <h2 class="mb-2">ĐỒ ÁN CƠ SƠ</h2>
                 <p>Xây dựng DWH và ứng dụng quản lý cho sinh viên</p>
             </div>
@@ -45,7 +45,7 @@
         <header class="top-nav">
             <div class="nav-brand">
                 <div class="brand-icon">
-                    <i class="fa-solid fa-graduation-cap"></i>
+                    <img src="assets/logo-dlu.png" alt="Logo Trường Đại học Đà Lạt">
                 </div>
                 <div class="brand-text">
                     <h1>Đồ án cơ sở</h1>
@@ -57,11 +57,8 @@
                 <div class="avatar-circle" id="userAvatar">SV</div>
                 <div class="user-meta">
                     <h3 id="txtFullName">Đang tải...</h3>
-                    <p><span id="txtIdNumber">MSSV: --</span> <span class="user-meta-separator" aria-hidden="true">•</span> <strong id="txtCohort" class="text-cyan">Lớp: --</strong></p>
+                    <p><span id="txtIdNumber">--</span></p>
                 </div>
-                <button id="btnTheme" class="btn-icon-header" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
-                    <i id="themeIcon" class="fa-solid fa-moon"></i>
-                </button>
                 <button id="btnLogout" class="btn-logout" title="Đăng xuất" aria-label="Đăng xuất">
                     <i class="fa-solid fa-right-from-bracket"></i>
                 </button>
@@ -73,40 +70,28 @@
             <section class="kpi-grid">
                 <div class="glass-card kpi-card kpi-clickable" id="kpiGpa" title="Xem bảng điểm chi tiết" role="button" tabindex="0" aria-label="Xem bảng điểm chi tiết">
                     <div class="card-header-mini">
-                        <span class="kpi-title">GPA Tích lũy (Hệ 10)</span>
-                        <div class="kpi-icon icon-success">
-                            <i class="fa-solid fa-award"></i>
-                        </div>
+                        <span class="kpi-title">Điểm trung bình (Hệ 10)</span>
                     </div>
                     <div class="kpi-main">
                         <div>
                             <h2 id="valGpa10">--</h2>
                         </div>
-                        <span class="badge badge-success" id="badgeGpaClass">Đang tải</span>
                     </div>
-                    <p class="kpi-subtitle">Điểm tổng kết trung bình các môn</p>
                 </div>
 
                 <div class="glass-card kpi-card kpi-clickable" id="kpiUrgent" title="Xem danh sách cần nộp gấp" role="button" tabindex="0" aria-label="Xem danh sách cần nộp gấp">
                     <div class="card-header-mini">
                         <span class="kpi-title">Hạn nộp Khẩn cấp (≤ 48h)</span>
-                        <div class="kpi-icon icon-danger">
-                            <i class="fa-solid fa-fire"></i>
-                        </div>
                     </div>
                     <div class="kpi-main">
                         <h2 id="valUrgentDeadlines">0</h2>
                         <span class="badge badge-danger hidden" id="badgeUrgent">Cần nộp gấp</span>
                     </div>
-                    <p class="kpi-subtitle" id="subUrgentText">Không có bài tập sắp đến hạn</p>
                 </div>
 
                 <div class="glass-card kpi-card kpi-clickable" id="kpiOnTime" title="Xem toàn bộ bài tập" role="button" tabindex="0" aria-label="Xem toàn bộ bài tập">
                     <div class="card-header-mini">
                         <span class="kpi-title">Kỷ luật Nộp bài tập</span>
-                        <div class="kpi-icon icon-cyan">
-                            <i class="fa-solid fa-clipboard-check"></i>
-                        </div>
                     </div>
                     <div class="kpi-main">
                         <div>
@@ -120,26 +105,6 @@
                     </div>
                     <p class="kpi-subtitle">Tỷ lệ bài nộp trước Deadline</p>
                 </div>
-
-                <div class="glass-card kpi-card kpi-clickable" id="kpiQuiz" title="Xem danh sách Quiz" role="button" tabindex="0" aria-label="Xem danh sách Quiz">
-                    <div class="card-header-mini">
-                        <span class="kpi-title">Điểm Quiz Trắc nghiệm TB</span>
-                        <div class="kpi-icon icon-purple">
-                            <i class="fa-solid fa-bolt"></i>
-                        </div>
-                    </div>
-                    <div class="kpi-main">
-                        <div>
-                            <h2 id="valAvgQuizScore">--</h2>
-                            <span class="gpa-sub" id="valQuizCount">0 bài làm</span>
-                        </div>
-                        <svg class="progress-ring ring-purple" viewBox="0 0 44 44" id="ringQuiz" aria-hidden="true">
-                            <circle class="ring-bg" cx="22" cy="22" r="19"></circle>
-                            <circle class="ring-fg" cx="22" cy="22" r="19" stroke-dasharray="119.4" stroke-dashoffset="119.4"></circle>
-                        </svg>
-                    </div>
-                    <p class="kpi-subtitle">Điểm trung bình các bài trắc nghiệm</p>
-                </div>
             </section>
 
             <section class="glass-card action-center" id="actionCenter">
@@ -147,11 +112,9 @@
                     <div class="header-left">
                         <div>
                             <h3>Trung tâm Hành động Học tập</h3>
-                            <p class="section-desc">Bài tập & Quiz các môn đang học — mặc định chỉ hiện việc cần làm</p>
                         </div>
                     </div>
                     <div class="header-actions">
-                        <span class="last-updated" id="lastUpdated"><i class="fa-regular fa-clock"></i> --</span>
                         <button class="btn-refresh" id="btnRefresh"><i class="fa-solid fa-rotate"></i> Làm mới</button>
                     </div>
                 </div>
@@ -163,13 +126,9 @@
                         Bài tập & Hạn nộp
                         <span class="tab-count" id="tabAssignCount">0</span>
                     </button>
-                    <button class="tab" data-tab="quizzes" role="tab" aria-controls="panel-quizzes" aria-selected="false">
-                        Quiz & Kiểm tra
-                        <span class="tab-count" id="tabQuizCount">0</span>
-                    </button>
-                    <button class="tab" data-tab="review" role="tab" aria-controls="panel-review" aria-selected="false">
-                        Ôn tập câu sai
-                        <span class="tab-count" id="tabReviewCount">0</span>
+                    <button class="tab" data-tab="quiz-grades" role="tab" aria-controls="panel-quiz-grades" aria-selected="false">
+                        Điểm Quiz
+                        <span class="tab-count" id="tabQuizGradeCount">0</span>
                     </button>
                 </div>
 
@@ -189,8 +148,7 @@
                         </select>
                     </div>
                     <div class="pill-row" id="assignPills">
-                        <button class="pill active" data-status="pending">Chưa nộp</button>
-                        <button class="pill" data-status="urgent">Sắp đến hạn</button>
+                        <button class="pill active" data-status="pending">Cần nộp</button>
                         <button class="pill" data-status="overdue">Quá hạn</button>
                         <button class="pill" data-status="submitted">Đã nộp</button>
                         <button class="pill" data-status="all">Tất cả</button>
@@ -204,7 +162,7 @@
                                     <th>Bài tập / Nhiệm vụ</th>
                                     <th>Môn học</th>
                                     <th>Hạn chót</th>
-                                    <th>Còn lại</th>
+                                    <th id="thRemaining">Còn lại</th>
                                     <th>Trạng thái</th>
                                     <th>Điểm</th>
                                 </tr>
@@ -213,29 +171,26 @@
                         </table>
                     </div>
                 </div>
-
-                <div class="tab-panel" id="panel-quizzes" role="tabpanel" aria-label="Quiz & Kiểm tra">
+                <div class="tab-panel" id="panel-quiz-grades" role="tabpanel" aria-label="Điểm Quiz">
                     <div class="toolbar">
                         <div class="search-box">
                             <i class="fa-solid fa-magnifying-glass"></i>
-                            <input type="text" id="quizSearch" aria-label="Tìm bài kiểm tra hoặc môn học" placeholder="Tìm bài kiểm tra hoặc môn học..." autocomplete="off">
+                            <input type="text" id="quizGradeSearch" aria-label="Tìm bài kiểm tra hoặc môn học" placeholder="Tìm bài kiểm tra hoặc môn học..." autocomplete="off">
                         </div>
-                        <select id="quizCourse" class="custom-select" title="Lọc theo môn học">
+                        <select id="quizGradeCourse" class="custom-select" title="Lọc theo môn học">
                             <option value="all">Tất cả môn học</option>
                         </select>
-                        <select id="quizSort" class="custom-select" title="Sắp xếp">
-                            <option value="close_asc">Đóng gần nhất trước</option>
+                        <select id="quizGradeSort" class="custom-select" title="Sắp xếp">
                             <option value="score_desc">Điểm cao nhất trước</option>
                             <option value="course">Theo tên môn học</option>
+                            <option value="name">Theo tên bài kiểm tra</option>
                         </select>
                     </div>
-                    <div class="pill-row" id="quizPills">
-                        <button class="pill active" data-status="pending">Chưa làm</button>
-                        <button class="pill" data-status="doing">Đang làm</button>
-                        <button class="pill" data-status="done">Đã hoàn thành</button>
-                        <button class="pill" data-status="closed">Đã đóng</button>
-                        <button class="pill" data-status="all">Tất cả</button>
-                        <span class="result-count" id="quizResultCount"></span>
+                    <div class="pill-row" id="quizGradePills">
+                        <button class="pill active" data-status="all">Tất cả</button>
+                        <button class="pill" data-status="graded">Đã có điểm</button>
+                        <button class="pill" data-status="not_graded">Chưa chấm</button>
+                        <span class="result-count" id="quizGradeResultCount"></span>
                     </div>
                     <div class="table-scroll">
                         <table class="custom-table">
@@ -243,29 +198,14 @@
                                 <tr>
                                     <th>Bài kiểm tra</th>
                                     <th>Môn học</th>
-                                    <th>Thời lượng</th>
-                                    <th>Đóng lúc</th>
-                                    <th>Điểm / Lần làm</th>
+                                    <th>Điểm (10)</th>
+                                    <th>Xếp loại</th>
                                     <th>Trạng thái</th>
                                 </tr>
                             </thead>
-                            <tbody id="quizzesTableBody"></tbody>
+                            <tbody id="quizGradesTableBody"></tbody>
                         </table>
                     </div>
-                </div>
-
-                <div class="tab-panel" id="panel-review" role="tabpanel" aria-label="Ôn tập câu sai">
-                    <div class="toolbar">
-                        <div class="search-box">
-                            <i class="fa-solid fa-magnifying-glass"></i>
-                            <input type="text" id="reviewSearch" aria-label="Tìm câu hỏi, bài kiểm tra hoặc môn học" placeholder="Tìm câu hỏi, bài kiểm tra hoặc môn học..." autocomplete="off">
-                        </div>
-                    </div>
-                    <div class="review-course-filter" id="reviewCourseFilter">
-                        <span class="review-course-filter-label">Lọc theo môn học</span>
-                        <div class="pill-row review-course-pills" id="reviewCourseFilters"></div>
-                    </div>
-                    <div class="review-list" id="reviewList"></div>
                 </div>
             </section>
 
@@ -286,8 +226,6 @@
                                 <tr>
                                     <th class="th-sortable" data-sort="name">Học phần</th>
                                     <th>Tiến độ</th>
-                                    <th class="th-sortable" data-sort="quiz">Quiz TB</th>
-                                    <th class="th-sortable" data-sort="assign">Assign TB</th>
                                     <th class="th-sortable" data-sort="final">ĐTB (10)</th>
                                     <th>Xếp loại</th>
                                 </tr>
@@ -324,8 +262,6 @@
                     </div>
                 </section>
             </div>
-
-            <!-- Quiz đã gộp vào "Trung tâm Hành động" (tab) phía trên -->
 
         </main>
         

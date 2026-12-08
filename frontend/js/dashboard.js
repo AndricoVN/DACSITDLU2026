@@ -1,28 +1,15 @@
-/**
- * dashboard.js — v2 (UI Enhanced)
- * Cổng Học tập Sinh viên DLU — Dashboard cá nhân
- * Tính năng v2:
- *  - Action Center dạng tab (Bài tập / Quiz) + tìm kiếm, lọc trạng thái, lọc môn, sắp xếp
- *  - Mặc định chỉ hiện "việc cần làm"; đếm ngược deadline tự cập nhật (live) mỗi 30s
- *  - KPI có progress ring, bấm card để nhảy tới section tương ứng
- *  - Timeline 7 ngày, skeleton loading, toast, dark/light theme, auto refresh 5 phút
- */
-
-const RING_CIRCUMFERENCE = 119.4; // 2 * PI * r(19)
+const RING_CIRCUMFERENCE = 119.4;
 
 const state = {
     deadlines: [],
-    quizzes: [],
     courses: [],
-    wrongQuestions: [],
+    quizGrades: [],
     deadlinesFetchedAt: null,
     activeTab: 'assignments',
     assign: { status: 'pending', search: '', course: 'all', sort: 'due_asc' },
-    quiz: { status: 'pending', search: '', course: 'all', sort: 'close_asc' },
-    review: { search: '', course: 'all' },
+    quizGrade: { status: 'all', search: '', course: 'all', sort: 'score_desc' },
     transcriptSort: { key: null, dir: 'asc' },
-    scoreYearFilter: 'all',
-    lastUpdated: null
+    scoreYearFilter: 'all'
 };
 
 let scoreDistChartInstance = null;
@@ -30,7 +17,7 @@ let scoreDistChartInstance = null;
 const $ = (id) => document.getElementById(id);
 
 function escapeHtml(str) {
-    if (str === null || str === undefined) return '';
+    if (str == null) return '';
     return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -39,40 +26,31 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-// Format ngày giờ theo mốc UTC (giữ convention cũ: DB lưu giờ GMT+7, hiển thị qua getter UTC)
 function fmtDate(dateStr) {
-    if (!dateStr) return 'Không giới hạn';
+    if (!dateStr) return 'Không có hạn nộp';
     const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return 'Không giới hạn';
+    if (isNaN(d.getTime())) return 'Không có hạn nộp';
     const pad = (n) => String(n).padStart(2, '0');
     return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
 }
 
-// Countdown "live": MinutesRemaining do backend tính bằng đồng hồ DB (chính xác).
-// Chỉ cần trừ số phút trôi qua kể từ lúc fetch -> không lo lệch múi giờ client/server.
-function elapsedMin() {
-    return state.deadlinesFetchedAt ? (Date.now() - state.deadlinesFetchedAt) / 60000 : 0;
-}
 function liveMins(item) {
-    if (item.MinutesRemaining === null || item.MinutesRemaining === undefined) return null;
-    return item.MinutesRemaining - elapsedMin();
+    if (item.MinutesRemaining == null) return null;
+    const elapsed = state.deadlinesFetchedAt ? (Date.now() - state.deadlinesFetchedAt) / 60000 : 0;
+    return item.MinutesRemaining - elapsed;
 }
 
 function formatRemaining(mins) {
-    if (mins === null) return { text: 'Không giới hạn', tone: 'success' };
+    if (mins === null) return { text: 'Không có hạn nộp', tone: 'success' };
     if (mins < 0) return { text: 'Quá hạn', tone: 'danger' };
     const d = Math.floor(mins / 1440);
     const h = Math.floor((mins % 1440) / 60);
     const m = Math.floor(mins % 60);
-    let text;
-    if (d > 0) text = `Còn ${d} ngày ${h} giờ`;
-    else if (h > 0) text = `Còn ${h} giờ ${m} phút`;
-    else text = `Còn ${m} phút`;
+    const text = d > 0 ? `Còn ${d} ngày ${h} giờ` : h > 0 ? `Còn ${h} giờ ${m} phút` : `Còn ${m} phút`;
     const tone = mins <= 1440 ? 'danger' : mins <= 2880 ? 'warning' : 'success';
     return { text, tone };
 }
 
-// % thanh progress (cửa sổ 7 ngày): càng gần deadline thanh càng đầy
 function deadlinePct(mins) {
     if (mins === null) return 0;
     if (mins < 0) return 100;
@@ -80,9 +58,7 @@ function deadlinePct(mins) {
 }
 
 function setRing(svgId, pct) {
-    const svg = $(svgId);
-    if (!svg) return;
-    const fg = svg.querySelector('.ring-fg');
+    const fg = $(svgId)?.querySelector('.ring-fg');
     if (!fg) return;
     const clamped = Math.max(0, Math.min(100, pct || 0));
     fg.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - clamped / 100)).toFixed(1));
@@ -107,28 +83,11 @@ function showToast(message, type = 'info') {
     }, 3500);
 }
 
-function applyTheme(theme, rerenderChart = true) {
-    document.body.classList.toggle('light', theme === 'light');
-    localStorage.setItem('dlu_theme', theme);
-    const icon = $('themeIcon');
-    if (icon) icon.className = theme === 'light' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
-    if (rerenderChart && state.courses.length) renderChart();
-}
-function toggleTheme() {
-    applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
-}
-
 function checkAuthState() {
-    const token = ApiService.getToken();
-    const loginView = $('loginView');
-    const dashboardView = $('dashboardView');
-
-    if (!token) {
-        loginView.classList.remove('hidden');
-        dashboardView.classList.add('hidden');
-    } else {
-        loginView.classList.add('hidden');
-        dashboardView.classList.remove('hidden');
+    const loggedIn = Boolean(ApiService.getToken());
+    $('loginView').classList.toggle('hidden', loggedIn);
+    $('dashboardView').classList.toggle('hidden', !loggedIn);
+    if (loggedIn) {
         initStudentProfile();
         renderSkeletonAll();
         loadStudentData(true);
@@ -142,7 +101,7 @@ async function handleLogin() {
     const btnLogin = $('btnLogin');
 
     errorBox.classList.add('hidden');
-    btnLogin.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Đang xác thực...`;
+    btnLogin.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xác thực...';
     btnLogin.disabled = true;
 
     try {
@@ -151,15 +110,15 @@ async function handleLogin() {
             ApiService.setToken(res.token);
             localStorage.setItem('dlu_student_user', JSON.stringify(res.user));
             checkAuthState();
-        } else {
-            errorBox.textContent = res.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.';
-            errorBox.classList.remove('hidden');
-            const card = document.querySelector('.login-card');
-            card.classList.remove('shake');
-            void card.offsetWidth; // reset animation
-            card.classList.add('shake');
+            return;
         }
-    } catch (err) {
+        errorBox.textContent = res.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.';
+        errorBox.classList.remove('hidden');
+        const card = document.querySelector('.login-card');
+        card.classList.remove('shake');
+        void card.offsetWidth;
+        card.classList.add('shake');
+    } catch {
         errorBox.textContent = 'Không thể kết nối tới server. Vui lòng thử lại sau.';
         errorBox.classList.remove('hidden');
     } finally {
@@ -170,44 +129,29 @@ async function handleLogin() {
 
 function initStudentProfile() {
     const userJson = localStorage.getItem('dlu_student_user');
-    if (userJson) {
-        const u = JSON.parse(userJson);
-        $('txtFullName').textContent = u.fullName;
-        $('txtIdNumber').textContent = `MSSV: ${u.idNumber}`;
-        $('txtCohort').textContent = `Lớp: ${u.cohortName}`;
-        $('txtInstitution').textContent = u.institution || 'Trường Đại học Đà Lạt';
-
-        const initials = u.fullName.split(' ').map(n => n[0]).slice(-2).join('').toUpperCase();
-        $('userAvatar').textContent = initials || 'SV';
-    }
+    if (!userJson) return;
+    const u = JSON.parse(userJson);
+    $('txtFullName').textContent = u.fullName;
+    $('txtIdNumber').textContent = u.idNumber || '--';
+    $('txtInstitution').textContent = u.institution || 'Trường Đại học Đà Lạt';
+    const initials = u.fullName.split(' ').map(n => n[0]).slice(-2).join('').toUpperCase();
+    $('userAvatar').textContent = initials || 'SV';
 }
 
-function renderSkeletonRow(tbodyId, cols, rows) {
-    const tbody = $(tbodyId);
-    if (!tbody) return;
-    let html = '';
-    for (let r = 0; r < rows; r++) {
-        html += '<tr>';
-        for (let c = 0; c < cols; c++) {
-            html += `<td><div class="skeleton ${c % 2 === 0 ? 'w-80' : 'w-60'}"></div></td>`;
-        }
-        html += '</tr>';
-    }
-    tbody.innerHTML = html;
-}
 function renderSkeletonAll() {
-    renderSkeletonRow('deadlinesTableBody', 6, 6);
-    renderSkeletonRow('quizzesTableBody', 6, 5);
-    renderSkeletonRow('coursesTableBody', 6, 4);
-    const rl = $('reviewList');
-    if (rl) {
-        rl.innerHTML = Array.from({ length: 3 }).map(() => `
-            <div class="review-item">
-                <div class="review-item-head">
-                    <div class="skeleton w-80" style="height:14px;"></div>
-                </div>
-            </div>`).join('');
-    }
+    const tables = [
+        ['deadlinesTableBody', 6, 6],
+        ['coursesTableBody', 6, 4],
+        ['quizGradesTableBody', 6, 4]
+    ];
+    tables.forEach(([id, cols, rows]) => {
+        const tbody = $(id);
+        if (!tbody) return;
+        const cells = Array.from({ length: cols }, (_, c) =>
+            `<td><div class="skeleton ${c % 2 === 0 ? 'w-80' : 'w-60'}"></div></td>`
+        ).join('');
+        tbody.innerHTML = `<tr>${cells}</tr>`.repeat(rows);
+    });
     const tl = $('timelineStrip');
     if (tl) tl.innerHTML = '';
 }
@@ -216,11 +160,16 @@ function emptyStateHTML(title, desc) {
     return `<tr><td colspan="99"><div class="empty-state"><h4>${title}</h4><p>${desc}</p></div></td></tr>`;
 }
 
-function updateLastUpdated() {
-    const el = $('lastUpdated');
-    if (!el || !state.lastUpdated) return;
-    const t = state.lastUpdated.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    el.innerHTML = `<i class="fa-regular fa-clock"></i> Cập nhật ${t}`;
+async function safeFetch(label, apiCall, onSuccess) {
+    try {
+        const res = await apiCall();
+        if (!res.success) return false;
+        onSuccess(res.data);
+        return true;
+    } catch (e) {
+        console.error(`Lỗi ${label}:`, e);
+        return false;
+    }
 }
 
 async function loadStudentData(silent = false) {
@@ -228,15 +177,22 @@ async function loadStudentData(silent = false) {
     if (btn) btn.classList.add('loading');
     try {
         const results = await Promise.all([
-            fetchSummary(),
-            fetchDeadlines(),
-            fetchCourses(),
-            fetchQuizzes(),
-            fetchWrongQuestions()
+            safeFetch('summary', () => ApiService.getSummary(), renderSummary),
+            safeFetch('deadlines', () => ApiService.getDeadlines(), (data) => {
+                state.deadlines = data || [];
+                state.deadlinesFetchedAt = Date.now();
+                populateCourseSelect($('assignCourse'), state.deadlines.map(i => i.CourseName), state.assign.course);
+                renderTimeline();
+                renderAssignments();
+            }),
+            safeFetch('courses', () => ApiService.getCourses(), (data) => renderCourses(data || [])),
+            safeFetch('quiz-grades', () => ApiService.getQuizGrades(), (data) => {
+                state.quizGrades = data || [];
+                populateCourseSelect($('quizGradeCourse'), state.quizGrades.map(q => q.CourseName), state.quizGrade.course);
+                renderQuizGrades();
+            })
         ]);
         const fails = results.filter(r => !r).length;
-        state.lastUpdated = new Date();
-        updateLastUpdated();
         if (fails === results.length) showToast('Không thể kết nối máy chủ. Kiểm tra backend & SQL Server.', 'error');
         else if (fails > 0) showToast('Một số dữ liệu không tải được (xem Console log).', 'warning');
         else if (!silent) showToast('Đã làm mới dữ liệu từ Data Warehouse.', 'success');
@@ -248,56 +204,15 @@ async function loadStudentData(silent = false) {
     }
 }
 
-async function fetchSummary() {
-    try {
-        const res = await ApiService.getSummary();
-        if (res.success) { renderSummary(res.data); return true; }
-        return false;
-    } catch (e) { console.error('Lỗi summary:', e); return false; }
-}
-
 function renderSummary(d) {
-    const g10 = d.gpa10 === null || d.gpa10 === undefined ? null : Number(d.gpa10);
+    const g10 = d.gpa10 == null ? null : Number(d.gpa10);
     $('valGpa10').textContent = g10 === null ? '--' : g10.toFixed(2);
-
-    const badgeGpa = $('badgeGpaClass');
-    badgeGpa.textContent = d.gpaClassification;
-    if (d.gpaClassification === 'Xuất sắc') badgeGpa.className = 'badge badge-success';
-    else if (d.gpaClassification === 'Khá') badgeGpa.className = 'badge badge-info';
-    else if (d.gpaClassification === 'Trung bình' || d.gpaClassification === 'Trung bình yếu') badgeGpa.className = 'badge badge-warning';
-    else if (d.gpaClassification === 'Kém (rớt môn)') badgeGpa.className = 'badge badge-danger';
-    else badgeGpa.className = 'badge badge-info';
-
     $('valUrgentDeadlines').textContent = d.urgentDeadlines;
     $('badgeUrgent').classList.toggle('hidden', !(d.urgentDeadlines > 0));
-    const subUrgent = $('subUrgentText');
-    if (d.urgentDeadlines > 0 || d.overdueCount > 0) {
-        subUrgent.innerHTML = `<span class="tone-danger"><i class="fa-solid fa-triangle-exclamation"></i> ${d.urgentDeadlines} bài trong 48h · ${d.overdueCount} bài quá hạn.</span>`;
-    } else {
-        subUrgent.innerHTML = `<i class="fa-solid fa-circle-check tone-success"></i> Không có bài tập đến hạn trong 48h tới.`;
-    }
 
-    const onTimeRate = d.onTimeRate === null || d.onTimeRate === undefined ? null : Number(d.onTimeRate);
+    const onTimeRate = d.onTimeRate == null ? null : Number(d.onTimeRate);
     $('valOnTimeRate').textContent = onTimeRate === null ? '--' : `${onTimeRate}%`;
     setRing('ringOnTime', onTimeRate ?? 0);
-
-    const avgQuizScore = d.avgQuizScore === null || d.avgQuizScore === undefined ? null : Number(d.avgQuizScore);
-    $('valAvgQuizScore').textContent = avgQuizScore === null ? '-- / 10' : `${avgQuizScore.toFixed(2)} / 10`;
-    $('valQuizCount').textContent = `${d.completedQuizzes} bài hoàn thành`;
-    setRing('ringQuiz', (avgQuizScore ?? 0) * 10);
-}
-
-async function fetchDeadlines() {
-    try {
-        const res = await ApiService.getDeadlines();
-        if (!res.success) return false;
-        state.deadlines = res.data || [];
-        state.deadlinesFetchedAt = Date.now();
-        populateCourseSelect($('assignCourse'), state.deadlines.map(i => i.CourseName), state.assign.course);
-        renderTimeline();
-        renderAssignments();
-        return true;
-    } catch (e) { console.error('Lỗi deadlines:', e); return false; }
 }
 
 function populateCourseSelect(select, names, current) {
@@ -307,65 +222,117 @@ function populateCourseSelect(select, names, current) {
     select.value = unique.includes(current) ? current : 'all';
 }
 
-// Timeline: đếm khối lượng việc theo cửa sổ thời gian (dựa MinutesRemaining — cùng đồng hồ DB)
 function renderTimeline() {
-    const pending = state.deadlines.filter(i => i.SubmissionStatus !== 'submitted');
-    const m = (i) => liveMins(i);
-    const cnt = (fn) => pending.filter(i => m(i) !== null && fn(m(i))).length;
+    const known = state.deadlines.filter(i => i.IsVisible != null);
+    const pending = known.filter(i => i.SubmissionStatus !== 'submitted');
+    const countInRange = (fn) => pending.filter(i => {
+        const v = liveMins(i);
+        return v !== null && fn(v);
+    }).length;
+
     const chips = [
-        { label: 'Quá hạn', n: cnt(v => v < 0), cls: 'tl-danger' },
-        { label: 'Trong 24h', n: cnt(v => v >= 0 && v <= 1440), cls: 'tl-warning' },
-        { label: '24–48h', n: cnt(v => v > 1440 && v <= 2880), cls: 'tl-warning' },
-        { label: 'Tuần này', n: cnt(v => v > 2880 && v <= 10080), cls: 'tl-info' },
-        { label: 'Sau 7 ngày', n: cnt(v => v > 10080), cls: 'tl-muted' },
-        { label: 'Không hạn', n: pending.filter(i => m(i) === null).length, cls: 'tl-muted' },
-        { label: 'Đã nộp', n: state.deadlines.length - pending.length, cls: 'tl-success' }
+        ['Quá hạn', countInRange(v => v < 0), 'tl-danger'],
+        ['Trong 24h', countInRange(v => v >= 0 && v <= 1440), 'tl-warning'],
+        ['24–48h', countInRange(v => v > 1440 && v <= 2880), 'tl-warning'],
+        ['Tuần này', countInRange(v => v > 2880 && v <= 10080), 'tl-info'],
+        ['Sau 7 ngày', countInRange(v => v > 10080), 'tl-muted'],
+        ['Đã nộp', known.length - pending.length, 'tl-success']
     ];
-    $('timelineStrip').innerHTML = chips.map(c =>
-        `<span class="tl-chip ${c.cls} ${c.n === 0 ? 'is-zero' : ''}">${c.label}: <strong>${c.n}</strong></span>`
+    $('timelineStrip').innerHTML = chips.map(([label, n, cls]) =>
+        `<span class="tl-chip ${cls} ${n === 0 ? 'is-zero' : ''}">${label}: <strong>${n}</strong></span>`
     ).join('');
 }
 
-async function fetchCourses() {
-    try {
-        const res = await ApiService.getCourses();
-        if (!res.success) return false;
-        renderCourses(res.data || []);
-        return true;
-    } catch (e) { console.error('Lỗi courses:', e); return false; }
+function scoreCellHTML(score) {
+    const val = Number(score);
+    return `<span class="score-strong ${val >= 4.0 ? 'score-pass' : 'score-fail'}">${val.toFixed(2)}đ</span>`;
 }
 
-async function fetchQuizzes() {
-    try {
-        const res = await ApiService.getQuizzes();
-        if (!res.success) return false;
-        state.quizzes = res.data || [];
-        populateCourseSelect($('quizCourse'), state.quizzes.map(q => q.CourseName), state.quiz.course);
-        renderQuizzes();
-        return true;
-    } catch (e) { console.error('Lỗi quizzes:', e); return false; }
+function letterBadgeHTML(letter) {
+    if (!letter) return '<span class="text-muted-sm">--</span>';
+    const cls = letter === 'F' ? 'badge-danger' : letter === 'D' ? 'badge-warning' : 'badge-success';
+    return `<span class="badge ${cls}">${escapeHtml(letter)}</span>`;
 }
 
-async function fetchWrongQuestions() {
-    try {
-        const res = await ApiService.getWrongQuestions('all');
-        if (!res.success) return false;
-        state.wrongQuestions = res.data || [];
-        renderReviewCourseFilters();
-        renderWrongQuestions();
+function handleTableEmpty(tbody, total, filteredLen, countId, emptyAll, emptyFiltered) {
+    const countEl = $(countId);
+    if (total === 0) {
+        tbody.innerHTML = emptyStateHTML(...emptyAll);
+        if (countEl) countEl.textContent = '';
         return true;
-    } catch (e) { console.error('Lỗi wrong-questions:', e); return false; }
+    }
+    if (filteredLen === 0) {
+        tbody.innerHTML = emptyStateHTML(...emptyFiltered);
+        if (countEl) countEl.textContent = `0 / ${total}`;
+        return true;
+    }
+    if (countEl) countEl.textContent = `Hiển thị ${filteredLen} / ${total}`;
+    return false;
+}
+
+function quizGradeCategory(q) {
+    const s = q.GradeStatus || 'insufficient';
+    return s === 'no_value' ? 'not_graded' : s;
+}
+
+function renderQuizGrades() {
+    const tbody = $('quizGradesTableBody');
+    if (!tbody) return;
+
+    const f = state.quizGrade;
+    const search = f.search.trim().toLowerCase();
+    const list = state.quizGrades
+        .filter(q => {
+            if (f.status !== 'all' && quizGradeCategory(q) !== f.status) return false;
+            if (f.course !== 'all' && q.CourseName !== f.course) return false;
+            if (search && !(q.QuizName.toLowerCase().includes(search) || q.CourseName.toLowerCase().includes(search))) return false;
+            return true;
+        })
+        .sort((a, b) => {
+            if (f.sort === 'course') return a.CourseName.localeCompare(b.CourseName, 'vi') || a.QuizName.localeCompare(b.QuizName, 'vi');
+            if (f.sort === 'name') return a.QuizName.localeCompare(b.QuizName, 'vi');
+            return (b.GradeScaled10 ?? -1) - (a.GradeScaled10 ?? -1);
+        });
+
+    $('tabQuizGradeCount').textContent = state.quizGrades.filter(q => q.GradeStatus === 'graded').length;
+
+    if (handleTableEmpty(
+        tbody, state.quizGrades.length, list.length, 'quizGradeResultCount',
+        ['Không có bài kiểm tra', 'Chưa có quiz nào trong các môn bạn đang học.'],
+        ['Không có kết quả phù hợp', 'Thử chọn "Tất cả" hoặc xóa từ khóa tìm kiếm.']
+    )) return;
+
+    tbody.innerHTML = list.map(q => {
+        const status = quizGradeCategory(q);
+        const scoreCell = status === 'graded' && q.GradeScaled10 != null
+            ? scoreCellHTML(q.GradeScaled10)
+            : `<span class="text-muted-sm">${status === 'insufficient' ? 'Chưa đủ dữ liệu' : 'Chưa có điểm'}</span>`;
+
+        const badge = status === 'graded'
+            ? '<span class="badge badge-success">Đã có điểm</span>'
+            : status === 'insufficient'
+                ? '<span class="badge badge-warning">Chưa đủ dữ liệu</span>'
+                : '<span class="badge badge-info">Chưa chấm</span>';
+
+        return `<tr>
+            <td><div class="assign-name">${escapeHtml(q.QuizName)}</div></td>
+            <td><span class="course-name">${escapeHtml(q.CourseName)}</span></td>
+            <td>${scoreCell}</td>
+            <td>${letterBadgeHTML(q.LetterGrade)}</td>
+            <td>${badge}</td>
+        </tr>`;
+    }).join('');
 }
 
 function switchTab(tab) {
     state.activeTab = tab;
     document.querySelectorAll('#actionCenter .tab').forEach(t => {
-        t.classList.toggle('active', t.dataset.tab === tab);
-        t.setAttribute('aria-selected', String(t.dataset.tab === tab));
+        const active = t.dataset.tab === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
     });
     $('panel-assignments').classList.toggle('active', tab === 'assignments');
-    $('panel-quizzes').classList.toggle('active', tab === 'quizzes');
-    $('panel-review').classList.toggle('active', tab === 'review');
+    $('panel-quiz-grades').classList.toggle('active', tab === 'quiz-grades');
 }
 
 function bindPills(rowId, filterKey) {
@@ -377,315 +344,130 @@ function bindPills(rowId, filterKey) {
             p.classList.add('active');
             state[filterKey].status = p.dataset.status;
             if (filterKey === 'assign') renderAssignments();
-            else renderQuizzes();
+            else if (filterKey === 'quizGrade') renderQuizGrades();
         });
     });
 }
 
-// Kích hoạt pill theo trạng thái (dùng khi điều hướng từ KPI/banner)
-function setPill(rowId, status) {
-    const row = $(rowId);
-    if (!row) return;
-    const target = row.querySelector(`.pill[data-status="${status}"]`);
-    if (target) target.click();
-}
-
-// Phân loại: submitted / overdue / urgent / pending (draft chưa gửi vẫn tính là việc cần làm)
 function assignCategory(item) {
     if (item.SubmissionStatus === 'submitted') return 'submitted';
+    if (item.IsVisible == null) return 'unknown';
+    if (item.NotOpen) return 'notopen';
     const mins = liveMins(item);
     if (mins !== null && mins < 0) return 'overdue';
     if (mins !== null && mins <= 48 * 60) return 'urgent';
     return 'pending';
 }
 
-function filterAssignments() {
-    const f = state.assign;
-    return state.deadlines.filter(item => {
-        const cat = assignCategory(item);
-        if (f.status === 'pending' && (cat === 'submitted' || cat === 'overdue')) return false;
-        if (f.status === 'urgent' && cat !== 'urgent') return false;
-        if (f.status === 'overdue' && cat !== 'overdue') return false;
-        if (f.status === 'submitted' && cat !== 'submitted') return false;
-        if (f.course !== 'all' && item.CourseName !== f.course) return false;
-        const q = f.search.trim().toLowerCase();
-        if (q && !(item.AssignName.toLowerCase().includes(q) || item.CourseName.toLowerCase().includes(q))) return false;
-        return true;
-    });
+function assignmentRemainCell(cat, item, mins) {
+    if (cat === 'unknown') return '<span class="text-muted-sm">Không xác định</span>';
+    if (cat === 'notopen') return '<span class="text-muted-sm">Chưa mở nộp</span>';
+    if (item.DueDate == null) return '<span class="text-muted-sm">Không có hạn nộp</span>';
+    if (cat === 'overdue') return '<span class="countdown-text tone-danger">Quá hạn</span>';
+    const r = formatRemaining(mins);
+    return `<div class="countdown-wrap"><span class="countdown-text tone-${r.tone}">${r.text}</span><div class="mini-progress"><span class="tone-${r.tone}" style="width:${deadlinePct(mins)}%"></span></div></div>`;
 }
 
-function sortAssignments(list) {
-    const arr = [...list];
-    const grp = (i) => assignCategory(i) === 'submitted' ? 1 : 0;
-    const mins = (i) => { const v = liveMins(i); return v === null ? Number.MAX_SAFE_INTEGER : v; };
-    if (state.assign.sort === 'due_desc') arr.sort((a, b) => grp(a) - grp(b) || mins(b) - mins(a));
-    else if (state.assign.sort === 'course') arr.sort((a, b) => a.CourseName.localeCompare(b.CourseName, 'vi') || mins(a) - mins(b));
-    else arr.sort((a, b) => grp(a) - grp(b) || mins(a) - mins(b));
-    return arr;
+function assignmentBadge(cat, item) {
+    if (cat === 'submitted') return item.IsLate ? '<span class="badge badge-warning">Đã nộp (Trễ)</span>' : '<span class="badge badge-success">Đã nộp đúng hạn</span>';
+    if (cat === 'unknown') return '<span class="badge badge-warning">Thiếu dữ liệu bài tập</span>';
+    if (cat === 'notopen') return '<span class="badge badge-info">Chưa mở nộp</span>';
+    if (cat === 'urgent') return '<span class="badge badge-danger">Sắp hết hạn</span>';
+    return item.SubmissionStatus === 'draft' ? '<span class="badge badge-warning">Bản nháp</span>' : '<span class="badge badge-info">Chưa nộp</span>';
+}
+
+function assignmentGradeCell(item) {
+    if (item.GradeScaled10 != null) return scoreCellHTML(item.GradeScaled10);
+    if (item.IsGroupAssign) return '<span class="text-muted-sm">Không có kết quả</span>';
+    if (item.SubmissionStatus === 'submitted') return '<span class="text-muted-sm">Chưa có điểm</span>';
+    return '<span class="text-muted-sm">--</span>';
 }
 
 function renderAssignments() {
     const tbody = $('deadlinesTableBody');
     if (!tbody) return;
-    const list = sortAssignments(filterAssignments());
-    const total = state.deadlines.length;
 
-    // Badge đếm trên tab = số việc cần làm (chưa nộp)
-    const need = state.deadlines.filter(i => assignCategory(i) !== 'submitted').length;
+    const f = state.assign;
+    const search = f.search.trim().toLowerCase();
+    const grp = (i) => (assignCategory(i) === 'submitted' ? 1 : 0);
+    const sortMins = (i) => liveMins(i) ?? Number.MAX_SAFE_INTEGER;
+
+    const list = state.deadlines
+        .filter(item => {
+            const cat = assignCategory(item);
+            const mins = liveMins(item);
+            if (f.status === 'pending' && (cat === 'submitted' || cat === 'overdue' || cat === 'unknown' || mins === null)) return false;
+            if (f.status === 'overdue' && cat !== 'overdue') return false;
+            if (f.status === 'submitted' && cat !== 'submitted') return false;
+            if (f.course !== 'all' && item.CourseName !== f.course) return false;
+            if (search && !(item.AssignName.toLowerCase().includes(search) || item.CourseName.toLowerCase().includes(search))) return false;
+            return true;
+        })
+        .sort((a, b) => {
+            if (f.sort === 'due_desc') return grp(a) - grp(b) || sortMins(b) - sortMins(a);
+            if (f.sort === 'course') return a.CourseName.localeCompare(b.CourseName, 'vi') || sortMins(a) - sortMins(b);
+            return grp(a) - grp(b) || sortMins(a) - sortMins(b);
+        });
+
+    const need = state.deadlines.filter(i => {
+        const cat = assignCategory(i);
+        return cat !== 'submitted' && cat !== 'unknown';
+    }).length;
     const tabCount = $('tabAssignCount');
     tabCount.textContent = need;
     tabCount.classList.toggle('alert', need > 0);
+    const thRemaining = $('thRemaining');
+    if (thRemaining) thRemaining.style.display = f.status === 'submitted' ? 'none' : '';
 
-    if (total === 0) {
-        tbody.innerHTML = emptyStateHTML('Không có bài tập nào', 'Tuyệt vời! Bạn không còn bài tập nào trong các môn đang học.');
-        $('assignResultCount').textContent = '';
-        return;
-    }
-    if (list.length === 0) {
-        tbody.innerHTML = emptyStateHTML(
-            'Không có kết quả phù hợp',
-            'Thử đổi bộ lọc, chọn "Tất cả" hoặc xóa từ khóa tìm kiếm.'
-        );
-        $('assignResultCount').textContent = `0 / ${total}`;
-        return;
-    }
+    if (handleTableEmpty(
+        tbody, state.deadlines.length, list.length, 'assignResultCount',
+        ['Không có bài tập nào', 'Tuyệt vời! Bạn không còn bài tập nào trong các môn đang học.'],
+        ['Không có kết quả phù hợp', 'Thử đổi bộ lọc, chọn "Tất cả" hoặc xóa từ khóa tìm kiếm.']
+    )) return;
 
-    $('assignResultCount').textContent = `Hiển thị ${list.length} / ${total}`;
     tbody.innerHTML = list.map(item => {
         const cat = assignCategory(item);
         const mins = liveMins(item);
-
-        let remainCell;
-        if (item.DueDate == null) {
-            remainCell = '<span class="text-muted-sm">Không giới hạn</span>';
-        } else if (cat === 'overdue') {
-            remainCell = '<span class="countdown-text tone-danger">Quá hạn</span>';
-        } else {
-            const r = formatRemaining(mins);
-            remainCell = `<div class="countdown-wrap"><span class="countdown-text tone-${r.tone}">${r.text}</span><div class="mini-progress"><span class="tone-${r.tone}" style="width:${deadlinePct(mins)}%"></span></div></div>`;
-        }
-
-        let badge;
-        if (cat === 'submitted') badge = item.IsLate ? '<span class="badge badge-warning">Đã nộp (Trễ)</span>' : '<span class="badge badge-success">Đã nộp đúng hạn</span>';
-        else if (cat === 'overdue') badge = item.SubmissionStatus === 'draft' ? '<span class="badge badge-warning">Nháp — chưa gửi</span>' : '<span class="badge badge-info">Chưa nộp</span>';
-        else if (cat === 'urgent') badge = '<span class="badge badge-danger">Sắp hết hạn</span>';
-        else badge = item.SubmissionStatus === 'draft' ? '<span class="badge badge-warning">Nháp — chưa gửi</span>' : '<span class="badge badge-info">Chưa nộp</span>';
-
-        let grade = '<span class="text-muted-sm">--</span>';
-        if (cat === 'overdue') {
-            grade = '<span class="text-muted-sm">Không có điểm</span>';
-        } else if (item.Grade !== null && item.Grade !== undefined) {
-            grade = `<span class="score-strong ${item.GradeScaled10 >= 5 ? 'score-pass' : 'score-fail'}">${item.GradeScaled10.toFixed(2)}đ</span>`;
-        } else if (item.SubmissionStatus === 'submitted') {
-            grade = '<span class="text-muted-sm">Chờ chấm</span>';
-        }
-
+        const draftHint = item.SubmissionStatus === 'draft' ? '<span class="draft-hint"><i class="fa-solid fa-pen"></i> Bản nháp</span>' : '';
         return `<tr>
-            <td><div class="assign-name">${escapeHtml(item.AssignName)}</div>${item.SubmissionStatus === 'draft' ? '<span class="draft-hint"><i class="fa-solid fa-pen"></i> Bản nháp chưa gửi</span>' : ''}</td>
+            <td><div class="assign-name">${escapeHtml(item.AssignName)}</div>${draftHint}</td>
             <td><span class="course-name">${escapeHtml(item.CourseName)}</span></td>
             <td><span class="text-muted-sm">${fmtDate(item.DueDate)}</span></td>
-            <td>${remainCell}</td>
-            <td>${badge}</td>
-            <td>${grade}</td>
+            ${f.status === 'submitted' ? '' : `<td>${assignmentRemainCell(cat, item, mins)}</td>`}
+            <td>${assignmentBadge(cat, item)}</td>
+            <td>${assignmentGradeCell(item)}</td>
         </tr>`;
     }).join('');
 }
 
-// Phân loại: done / doing / closed / pending (IsClosed do backend tính bằng đồng hồ DB)
-function quizCategory(q) {
-    if (q.State === 'finished') return 'done';
-    if (q.State === 'inprogress') return 'doing';
-    if (q.IsClosed === 1 || q.IsClosed === true) return 'closed';
-    return 'pending';
+const courseAvg = (c) => (c.AssignAverage == null ? null : Number(c.AssignAverage));
+
+function letterFor(score) {
+    if (score === null) return null;
+    if (score >= 8.5) return 'A';
+    if (score >= 7.0) return 'B';
+    if (score >= 5.5) return 'C';
+    if (score >= 4.0) return 'D';
+    return 'F';
 }
 
-function filterQuizzes() {
-    const f = state.quiz;
-    return state.quizzes.filter(q => {
-        const cat = quizCategory(q);
-        if (f.status !== 'all' && cat !== f.status) return false;
-        if (f.course !== 'all' && q.CourseName !== f.course) return false;
-        const s = f.search.trim().toLowerCase();
-        if (s && !(q.QuizName.toLowerCase().includes(s) || q.CourseName.toLowerCase().includes(s))) return false;
-        return true;
-    });
+function passesYearFilter(c) {
+    const f = state.scoreYearFilter;
+    if (f === 'all') return true;
+    const y = c.Year == null ? null : Number(c.Year);
+    if (y === null) return false;
+    const currentYear = new Date().getFullYear();
+    if (f === 'current') return y === currentYear;
+    if (f === 'previous') return y === currentYear - 1;
+    const target = parseInt(f, 10);
+    return !isNaN(target) && y === target;
 }
 
-function sortQuizzes(list) {
-    const arr = [...list];
-    const closeMs = (q) => q.TimeClose ? new Date(q.TimeClose).getTime() : Number.MAX_SAFE_INTEGER;
-    if (state.quiz.sort === 'score_desc') arr.sort((a, b) => (b.ScoreScaled10 ?? -1) - (a.ScoreScaled10 ?? -1));
-    else if (state.quiz.sort === 'course') arr.sort((a, b) => a.CourseName.localeCompare(b.CourseName, 'vi') || closeMs(a) - closeMs(b));
-    else arr.sort((a, b) => closeMs(a) - closeMs(b));
-    return arr;
-}
-
-function renderQuizzes() {
-    const tbody = $('quizzesTableBody');
-    if (!tbody) return;
-    const list = sortQuizzes(filterQuizzes());
-    const total = state.quizzes.length;
-
-    const need = state.quizzes.filter(q => ['pending', 'doing'].includes(quizCategory(q))).length;
-    const tabCount = $('tabQuizCount');
-    tabCount.textContent = need;
-    tabCount.classList.toggle('alert', need > 0);
-
-    if (total === 0) {
-        tbody.innerHTML = emptyStateHTML('Không có bài kiểm tra', 'Chưa có quiz nào trong các môn bạn đang học.');
-        $('quizResultCount').textContent = '';
-        return;
-    }
-    if (list.length === 0) {
-        tbody.innerHTML = emptyStateHTML('Không có kết quả phù hợp', 'Thử chọn "Tất cả" hoặc xóa từ khóa tìm kiếm.');
-        $('quizResultCount').textContent = `0 / ${total}`;
-        return;
-    }
-
-    $('quizResultCount').textContent = `Hiển thị ${list.length} / ${total}`;
-    tbody.innerHTML = list.map(q => {
-        const cat = quizCategory(q);
-        const durationText = q.TimeLimitMinutes > 0 ? `${q.TimeLimitMinutes} phút` : 'Tự do';
-        const closeFormatted = q.TimeClose ? fmtDate(q.TimeClose) : 'Không đóng';
-
-        let scoreCell = '<span class="text-muted-sm">--</span>';
-        if (q.State === 'finished' && q.ScoreScaled10 !== null && q.ScoreScaled10 !== undefined) {
-            scoreCell = `<span class="score-strong ${q.ScoreScaled10 >= 5 ? 'score-pass' : 'score-fail'}">${q.ScoreScaled10.toFixed(2)}đ</span>` +
-                `<span class="attempt-note">Lần ${q.AttemptNumber || 1}${q.DurationSeconds ? ' · ' + Math.round(q.DurationSeconds / 60) + ' phút' : ''}</span>`;
-        } else if (q.State === 'inprogress') {
-            scoreCell = `<span class="attempt-note">Lần ${q.AttemptNumber || 1} đang thực hiện...</span>`;
-        }
-
-        let badge;
-        if (cat === 'done') badge = '<span class="badge badge-success">Đã hoàn thành</span>';
-        else if (cat === 'doing') badge = '<span class="badge badge-purple">Đang làm</span>';
-        else if (cat === 'closed') badge = '<span class="badge badge-danger">Đã đóng</span>';
-        else badge = '<span class="badge badge-warning">Chưa làm</span>';
-
-        return `<tr>
-            <td><div class="assign-name">${escapeHtml(q.QuizName)}</div></td>
-            <td><span class="course-name">${escapeHtml(q.CourseName)}</span></td>
-            <td><span class="text-muted-sm">${durationText}</span></td>
-            <td><span class="text-muted-sm">${closeFormatted}</span></td>
-            <td>${scoreCell}</td>
-            <td>${badge}</td>
-        </tr>`;
-    }).join('');
-}
-
-function filterWrongQuestions() {
-    const f = state.review;
-    return state.wrongQuestions.filter(q => {
-        if (f.course !== 'all' && q.CourseName !== f.course) return false;
-        const s = f.search.trim().toLowerCase();
-        if (s) {
-            const hay = `${q.QuestionText || q.QuestionName || ''} ${q.QuizName || ''} ${q.CourseName || ''}`.toLowerCase();
-            if (!hay.includes(s)) return false;
-        }
-        return true;
-    });
-}
-
-function renderReviewCourseFilters() {
-    const wrap = $('reviewCourseFilters');
-    if (!wrap) return;
-    const filterPanel = $('reviewCourseFilter');
-
-    const counts = new Map();
-    state.wrongQuestions.forEach(q => counts.set(q.CourseName, (counts.get(q.CourseName) || 0) + 1));
-    const courses = [...counts.keys()].sort((a, b) => a.localeCompare(b, 'vi'));
-    if (state.review.course !== 'all' && !counts.has(state.review.course)) state.review.course = 'all';
-    if (filterPanel) filterPanel.classList.toggle('hidden', courses.length === 0);
-
-    const options = [
-        ['all', 'Tất cả môn', state.wrongQuestions.length],
-        ...courses.map(course => [course, course, counts.get(course)])
-    ];
-    wrap.innerHTML = options.map(([value, label, count]) => `
-        <button type="button" class="pill ${state.review.course === value ? 'active' : ''}"
-            data-review-course="${escapeHtml(value)}" aria-pressed="${state.review.course === value}">
-            ${escapeHtml(label)} <span class="review-course-count">${count}</span>
-        </button>
-    `).join('');
-}
-
-function wrongQuestionCardHTML(q, idx) {
-    const scorePct = (q.MaxMark && q.MaxMark > 0)
-        ? Math.round(((q.EarnedMark || 0) / q.MaxMark) * 100)
-        : (q.Fraction != null ? Math.round(q.Fraction * 100) : null);
-    return `
-        <div class="review-item" data-idx="${idx}">
-            <button type="button" class="review-item-head">
-                <div class="review-item-main">
-                    <span class="review-quiz-name">${escapeHtml(q.QuizName)}</span>
-                </div>
-                <div class="review-item-meta">
-                    ${scorePct !== null ? `<span class="badge badge-danger">${scorePct}%</span>` : '<span class="badge badge-danger">Sai</span>'}
-                    <i class="fa-solid fa-chevron-down review-chevron"></i>
-                </div>
-            </button>
-            <p class="review-question-text">${escapeHtml(q.QuestionText || q.QuestionName)}</p>
-            <div class="review-answer-body">
-                <div class="review-answer-row review-answer-wrong">
-                    <i class="fa-solid fa-xmark"></i>
-                    <div><span class="review-answer-label">Bạn đã chọn (sai)</span><p>${escapeHtml(q.StudentResponse)}</p></div>
-                </div>
-                <div class="review-answer-row review-answer-correct">
-                    <i class="fa-solid fa-check"></i>
-                    <div><span class="review-answer-label">Đáp án đúng</span><p>${escapeHtml(q.RightAnswer)}</p></div>
-                </div>
-            </div>
-        </div>`;
-}
-
-function renderWrongQuestions() {
-    const wrap = $('reviewList');
-    if (!wrap) return;
-    const list = filterWrongQuestions();
-    const total = state.wrongQuestions.length;
-
-    const tabCount = $('tabReviewCount');
-    if (tabCount) tabCount.textContent = total;
-
-    if (total === 0) {
-        wrap.innerHTML = `<div class="empty-state"><h4>Chưa có câu nào sai</h4><p>Bạn chưa trả lời sai câu trắc nghiệm nào — tiếp tục phát huy nhé!</p></div>`;
-        return;
-    }
-    if (list.length === 0) {
-        wrap.innerHTML = `<div class="empty-state"><h4>Không có kết quả phù hợp</h4><p>Thử đổi môn học hoặc xóa từ khóa tìm kiếm.</p></div>`;
-        return;
-    }
-
-    const groups = new Map();
-    list.forEach(q => {
-        if (!groups.has(q.CourseName)) groups.set(q.CourseName, []);
-        groups.get(q.CourseName).push(q);
-    });
-    const sortedGroups = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, 'vi'));
-    wrap.innerHTML = sortedGroups.map(([course, questions]) => `
-        <section class="review-course-group">
-            <header class="review-course-heading">
-                <h4>${escapeHtml(course)}</h4>
-                <span>${questions.length} câu sai</span>
-            </header>
-            <div class="review-course-items">
-                ${questions.map((q, idx) => wrongQuestionCardHTML(q, idx)).join('')}
-            </div>
-        </section>
-    `).join('');
-
-    wrap.querySelectorAll('.review-item-head').forEach(btn => {
-        btn.addEventListener('click', () => btn.closest('.review-item').classList.toggle('open'));
-    });
-}
-
-
-
-function sortVal(c, key) {
-    if (key === 'name') return c.CourseName || '';
-    if (key === 'quiz') return c.QuizAverage ?? -1;
-    if (key === 'assign') return c.AssignAverage ?? -1;
-    return c.FinalGrade10 ?? -1;
+function progressCell(c) {
+    if (!c.TotalAssigns) return '<span class="text-muted-sm">--</span>';
+    const sub = c.SubmittedAssigns || 0;
+    const pct = Math.round((100 * sub) / c.TotalAssigns);
+    return `<div class="progress-cell"><div class="mini-progress"><span class="p-cyan" style="width:${pct}%"></span></div><span class="progress-label">BT ${sub}/${c.TotalAssigns}</span></div>`;
 }
 
 function renderCourses(data) {
@@ -695,66 +477,43 @@ function renderCourses(data) {
 
     if (!data.length) {
         tbody.innerHTML = emptyStateHTML('Chưa có dữ liệu bảng điểm', 'Dữ liệu sẽ xuất hiện sau khi ETL đồng bộ từ Moodle.');
-        renderChart();
+        renderScoreDistributionChart();
         return;
     }
 
-    let list = [...data];
+    const list = data.filter(passesYearFilter);
+    if (!list.length) {
+        tbody.innerHTML = emptyStateHTML('Không có môn học', 'Không có học phần trong phạm vi năm đã chọn.');
+        renderScoreDistributionChart();
+        return;
+    }
+
     const { key, dir } = state.transcriptSort;
     if (key) {
         const mul = dir === 'asc' ? 1 : -1;
         list.sort((a, b) => {
-            const va = sortVal(a, key), vb = sortVal(b, key);
-            if (typeof va === 'string') return va.localeCompare(vb, 'vi') * mul;
-            return (va - vb) * mul;
+            if (key === 'name') return (a.CourseName || '').localeCompare(b.CourseName || '', 'vi') * mul;
+            return ((courseAvg(a) ?? -1) - (courseAvg(b) ?? -1)) * mul;
         });
     }
 
     tbody.innerHTML = list.map(c => {
-        const grade10 = (c.FinalGrade10 !== null && c.FinalGrade10 !== undefined) ? c.FinalGrade10.toFixed(2) : '--';
-        const gradeClass = c.FinalGrade10 === null || c.FinalGrade10 === undefined
-            ? 'text-muted-sm'
-            : c.FinalGrade10 < 4.0 ? 'grade-fail' : c.FinalGrade10 < 5.0 ? 'grade-warning' : 'grade-pass';
-        const quizAverage = c.QuizAverage === null || c.QuizAverage === undefined ? '--' : Number(c.QuizAverage).toFixed(2);
-        const assignAverage = c.AssignAverage === null || c.AssignAverage === undefined ? '--' : Number(c.AssignAverage).toFixed(2);
-
-        let letterBadge = 'badge-success';
-        if (c.LetterGrade === 'F') letterBadge = 'badge-danger';
-        else if (c.LetterGrade === 'D') letterBadge = 'badge-warning';
+        const dtb = courseAvg(c);
+        const dtbText = dtb !== null ? dtb.toFixed(2) : 'Chưa có điểm';
+        const dtbClass = dtb !== null ? (dtb >= 4.0 ? 'grade-pass' : 'grade-fail') : 'text-muted-sm';
+        const gradeTitle = c.RawGrade != null && c.MaxGrade
+            ? ` title="Điểm tổng kết môn trong Moodle: ${Number(c.RawGrade).toFixed(2)} / ${Number(c.MaxGrade).toFixed(2)}"`
+            : '';
 
         return `<tr>
             <td><div class="assign-name">${escapeHtml(c.CourseName)}</div></td>
             <td>${progressCell(c)}</td>
-            <td>${quizAverage}</td>
-            <td>${assignAverage}</td>
-            <td><strong class="${gradeClass}">${grade10}</strong></td>
-            <td><span class="badge ${letterBadge}">${escapeHtml(c.LetterGrade)}</span><div class="classify-small">${escapeHtml(c.GradeClassification)}</div></td>
+            <td${gradeTitle}><strong class="${dtbClass}">${dtbText}</strong></td>
+            <td>${letterBadgeHTML(letterFor(dtb))}</td>
         </tr>`;
     }).join('');
 
-    renderChart();
-}
-
-// Ô tiến độ: BT 5/8 · Quiz 3/4 (cần backend trả thêm TotalAssigns/SubmittedAssigns/TotalQuizzes/DoneQuizzes —
-// nếu chưa có thì hiển thị '--' để vẫn tương thích ngược)
-function progressCell(c) {
-    const hasA = c.TotalAssigns !== undefined && c.TotalAssigns !== null && c.TotalAssigns > 0;
-    const hasQ = c.TotalQuizzes !== undefined && c.TotalQuizzes !== null && c.TotalQuizzes > 0;
-    if (!hasA && !hasQ) return '<span class="text-muted-sm">--</span>';
-
-    let bars = '';
-    const labels = [];
-    if (hasA) {
-        const pct = Math.round(100 * (c.SubmittedAssigns || 0) / c.TotalAssigns);
-        bars += `<div class="mini-progress"><span class="p-cyan" style="width:${pct}%"></span></div>`;
-        labels.push(`BT ${c.SubmittedAssigns || 0}/${c.TotalAssigns}`);
-    }
-    if (hasQ) {
-        const pct = Math.round(100 * (c.DoneQuizzes || 0) / c.TotalQuizzes);
-        bars += `<div class="mini-progress"><span class="p-purple" style="width:${pct}%"></span></div>`;
-        labels.push(`Quiz ${c.DoneQuizzes || 0}/${c.TotalQuizzes}`);
-    }
-    return `<div class="progress-cell">${bars}<span class="progress-label">${labels.join(' · ')}</span></div>`;
+    renderScoreDistributionChart();
 }
 
 function chartThemeColors() {
@@ -778,28 +537,31 @@ function updateScoreYearOptions() {
     const yearSelect = $('scoreYearSelect');
     if (!yearSelect || !state.courses.length) return;
 
-    const yearsInData = state.courses.map(c => Number(c.Year)).filter(n => !isNaN(n) && n > 0);
     const currentYear = new Date().getFullYear();
-    const prevYear = currentYear - 1;
-
     const btnCurrent = document.querySelector('#scoreYearToggle button[data-year="current"]');
     if (btnCurrent) btnCurrent.textContent = `Năm nay (${currentYear})`;
-
     const btnPrevious = document.querySelector('#scoreYearToggle button[data-year="previous"]');
-    if (btnPrevious) btnPrevious.textContent = `Năm trước (${prevYear})`;
+    if (btnPrevious) btnPrevious.textContent = `Năm trước (${currentYear - 1})`;
 
-    const availableYears = [...new Set(yearsInData)].sort((a, b) => b - a);
-    const existingValues = Array.from(yearSelect.options).map(o => o.value);
-
-    availableYears.forEach(yr => {
+    const existing = new Set(Array.from(yearSelect.options).map(o => o.value));
+    const years = [...new Set(state.courses.map(c => Number(c.Year)).filter(n => !isNaN(n) && n > 0))].sort((a, b) => b - a);
+    years.forEach(yr => {
         const val = String(yr);
-        if (!existingValues.includes(val)) {
-            const opt = document.createElement('option');
-            opt.value = val;
-            opt.textContent = `Năm ${yr}`;
-            yearSelect.appendChild(opt);
-        }
+        if (existing.has(val)) return;
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = `Năm ${yr}`;
+        yearSelect.appendChild(opt);
     });
+}
+
+function currentYearFilterLabel() {
+    const filter = state.scoreYearFilter;
+    const currentYear = new Date().getFullYear();
+    if (filter === 'current') return `Năm nay (${currentYear})`;
+    if (filter === 'previous') return `Năm trước (${currentYear - 1})`;
+    const parsed = parseInt(filter, 10);
+    return filter !== 'all' && !isNaN(parsed) ? `Năm ${parsed}` : 'Tất cả các năm';
 }
 
 function renderScoreDistributionChart() {
@@ -808,62 +570,32 @@ function renderScoreDistributionChart() {
 
     updateScoreYearOptions();
 
+    if (scoreDistChartInstance) {
+        scoreDistChartInstance.destroy();
+        scoreDistChartInstance = null;
+    }
+
+    const summaryEl = $('scoreDistSummary');
     if (!state.courses.length) {
-        if (scoreDistChartInstance) {
-            scoreDistChartInstance.destroy();
-            scoreDistChartInstance = null;
-        }
-        const summaryEl = $('scoreDistSummary');
         if (summaryEl) summaryEl.innerHTML = '<span class="text-muted-sm">Chưa có dữ liệu học phần</span>';
         return;
     }
 
-    const currentYear = new Date().getFullYear();
-    const prevYear = currentYear - 1;
-    const filter = state.scoreYearFilter;
-
-    let filteredCourses = state.courses;
-    let currentFilterLabel = 'Tất cả các năm';
-
-    if (filter === 'current') {
-        filteredCourses = state.courses.filter(c => {
-            const y = c.Year !== undefined && c.Year !== null ? Number(c.Year) : currentYear;
-            return y === currentYear;
-        });
-        currentFilterLabel = `Năm nay (${currentYear})`;
-    } else if (filter === 'previous') {
-        filteredCourses = state.courses.filter(c => {
-            const y = c.Year !== undefined && c.Year !== null ? Number(c.Year) : null;
-            return y === prevYear;
-        });
-        currentFilterLabel = `Năm trước (${prevYear})`;
-    } else if (filter !== 'all') {
-        const targetYr = parseInt(filter, 10);
-        if (!isNaN(targetYr)) {
-            filteredCourses = state.courses.filter(c => {
-                const y = c.Year !== undefined && c.Year !== null ? Number(c.Year) : currentYear;
-                return y === targetYr;
-            });
-            currentFilterLabel = `Năm ${targetYr}`;
-        }
-    }
-
-    const scoreLabels = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+    const filteredCourses = state.courses.filter(passesYearFilter);
+    const scoreLabels = Array.from({ length: 11 }, (_, i) => String(i));
     const counts = new Array(11).fill(0);
     const coursesInScore = Array.from({ length: 11 }, () => []);
 
     filteredCourses.forEach(c => {
-        if (c.FinalGrade10 !== null && c.FinalGrade10 !== undefined) {
-            const val = parseFloat(c.FinalGrade10);
-            const bucket = Math.min(10, Math.max(0, Math.round(val)));
-            counts[bucket]++;
-            coursesInScore[bucket].push({
-                name: c.CourseName,
-                score: val.toFixed(2),
-                letter: c.LetterGrade || '--',
-                classification: c.GradeClassification || ''
-            });
-        }
+        const score = courseAvg(c);
+        if (score === null) return;
+        const bucket = Math.min(10, Math.max(0, Math.round(score)));
+        counts[bucket]++;
+        coursesInScore[bucket].push({
+            name: c.CourseName,
+            score: score.toFixed(2),
+            letter: letterFor(score) || '--'
+        });
     });
 
     const th = chartThemeColors();
@@ -872,13 +604,6 @@ function renderScoreDistributionChart() {
         th.orange, th.amber, th.amber,
         th.success, th.success, th.cyan, th.purple
     ];
-    const borderColors = barColors;
-    if (scoreDistChartInstance) {
-        scoreDistChartInstance.destroy();
-        scoreDistChartInstance = null;
-    }
-
-    const maxCount = Math.max(...counts, 0);
 
     scoreDistChartInstance = new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -888,7 +613,7 @@ function renderScoreDistributionChart() {
                 label: 'Số lượng môn học',
                 data: counts,
                 backgroundColor: barColors,
-                borderColor: borderColors,
+                borderColor: barColors,
                 borderWidth: 1.5,
                 borderRadius: 8,
                 maxBarThickness: 45
@@ -910,14 +635,11 @@ function renderScoreDistributionChart() {
                     callbacks: {
                         title: (items) => {
                             const idx = items[0].dataIndex;
-                            const count = counts[idx];
-                            return `Thang điểm ${scoreLabels[idx]} (${count} môn học)`;
+                            return `Thang điểm ${scoreLabels[idx]} (${counts[idx]} môn học)`;
                         },
                         label: (item) => {
-                            const idx = item.dataIndex;
-                            const list = coursesInScore[idx];
-                            if (!list.length) return ' Không có môn học nào ở mức này.';
-                            return list.map(c => `• ${c.name}: ${c.score} (${c.letter} - ${c.classification})`);
+                            const list = coursesInScore[item.dataIndex];
+                            return list.length ? list.map(c => `• ${c.name}: ${c.score} (${c.letter})`) : ' Không có môn học nào ở mức này.';
                         }
                     }
                 }
@@ -929,69 +651,70 @@ function renderScoreDistributionChart() {
                 },
                 y: {
                     min: 0,
-                    max: Math.max(maxCount + 1, 4),
-                    ticks: {
-                        stepSize: 1,
-                        precision: 0,
-                        color: th.text,
-                        font: { size: 11, family: 'Inter' }
-                    },
+                    max: Math.max(4, Math.max(...counts, 0) + 1),
+                    ticks: { stepSize: 1, precision: 0, color: th.text, font: { size: 11, family: 'Inter' } },
                     grid: { color: th.grid },
-                    title: {
-                        display: true,
-                        text: 'Số môn học',
-                        color: th.text,
-                        font: { size: 10, family: 'Inter' }
-                    }
+                    title: { display: true, text: 'Số môn học', color: th.text, font: { size: 10, family: 'Inter' } }
                 }
             }
         }
     });
 
-    const summaryEl = $('scoreDistSummary');
-    if (summaryEl) {
-        const validGrades = filteredCourses.filter(c => c.FinalGrade10 !== null && c.FinalGrade10 !== undefined);
-        const avg = validGrades.length ? (validGrades.reduce((acc, c) => acc + c.FinalGrade10, 0) / validGrades.length).toFixed(2) : '--';
-        const passed = validGrades.filter(c => c.FinalGrade10 >= 4.0).length;
-        const failed = validGrades.filter(c => c.FinalGrade10 < 4.0).length;
-
-        if (filteredCourses.length === 0) {
-            summaryEl.innerHTML = `
-                <div style="width: 100%; text-align: center; color: var(--text-secondary); padding: 8px 0;">
-                    Không tìm thấy môn học nào thuộc <strong>${escapeHtml(currentFilterLabel)}</strong>.
-                </div>
-            `;
-        } else {
-            summaryEl.innerHTML = `
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span>Môn có điểm: <strong style="color:var(--text-primary); font-weight:700;">${validGrades.length}</strong></span>
-                </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span>Điểm TB (${escapeHtml(currentFilterLabel)}): <strong style="color:var(--text-primary); font-weight:700;">${avg}</strong></span>
-                </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span>Đạt (≥ 4.0): <strong class="tone-success" style="font-weight:700;">${passed}</strong></span>
-                </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <span>Cần cải thiện (< 4.0): <strong class="tone-danger" style="font-weight:700;">${failed}</strong></span>
-                </div>
-            `;
-        }
+    if (!summaryEl) return;
+    const filterLabel = currentYearFilterLabel();
+    if (!filteredCourses.length) {
+        summaryEl.innerHTML = `<div class="score-dist-empty">Không tìm thấy môn học nào thuộc <strong>${escapeHtml(filterLabel)}</strong>.</div>`;
+        return;
     }
+
+    const validGrades = filteredCourses.map(courseAvg).filter(v => v !== null);
+    const avg = validGrades.length ? (validGrades.reduce((a, b) => a + b, 0) / validGrades.length).toFixed(2) : '--';
+    const passed = validGrades.filter(v => v >= 4.0).length;
+    const items = [
+        ['Môn có điểm', validGrades.length, 'tone-primary'],
+        [`Điểm TB (${escapeHtml(filterLabel)})`, avg, 'tone-primary'],
+        ['Đạt (≥ 4.0)', passed, 'tone-success'],
+        ['Chưa đạt (< 4.0)', validGrades.length - passed, 'tone-danger']
+    ];
+    summaryEl.innerHTML = items.map(([label, val, cls]) =>
+        `<div><span>${label}: <strong class="${cls}">${val}</strong></span></div>`
+    ).join('');
 }
 
-// Giữ alias tương thích
-const renderChart = renderScoreDistributionChart;
-
-function goToFilteredTab(tab, pillStatus) {
-    switchTab(tab);
-    setPill(tab === 'assignments' ? 'assignPills' : 'quizPills', pillStatus);
+function goToAssignments(pillStatus) {
+    switchTab('assignments');
+    $('assignPills')?.querySelector(`.pill[data-status="${pillStatus}"]`)?.click();
     $('actionCenter').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function debounce(fn, ms) {
     let t;
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+function bindFilterControls(prefix, filterKey, renderFn) {
+    $(`${prefix}Search`).addEventListener('input', debounce((e) => {
+        state[filterKey].search = e.target.value;
+        renderFn();
+    }, 200));
+    $(`${prefix}Course`).addEventListener('change', (e) => {
+        state[filterKey].course = e.target.value;
+        renderFn();
+    });
+    $(`${prefix}Sort`).addEventListener('change', (e) => {
+        state[filterKey].sort = e.target.value;
+        renderFn();
+    });
+}
+
+function setScoreYearFilter(val) {
+    state.scoreYearFilter = val;
+    document.querySelectorAll('#scoreYearToggle button').forEach(b => {
+        b.classList.toggle('active', b.dataset.year === val);
+    });
+    const selectEl = $('scoreYearSelect');
+    if (selectEl) selectEl.value = val;
+    renderCourses(state.courses);
 }
 
 function bindEvents() {
@@ -1003,68 +726,25 @@ function bindEvents() {
         }
     });
 
-    $('btnTheme').addEventListener('click', toggleTheme);
-
     $('btnRefresh').addEventListener('click', () => loadStudentData(false));
     setInterval(() => { if (ApiService.getToken()) loadStudentData(true); }, 5 * 60 * 1000);
-
-    // Countdown tick: render lại danh sách bài tập mỗi 30s để "Còn lại" luôn chính xác
     setInterval(() => { if (state.deadlines.length) renderAssignments(); }, 30 * 1000);
 
     document.querySelectorAll('#actionCenter .tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 
     bindPills('assignPills', 'assign');
-    bindPills('quizPills', 'quiz');
-
-    const onAssignSearch = debounce(() => { state.assign.search = $('assignSearch').value; renderAssignments(); }, 200);
-    const onQuizSearch = debounce(() => { state.quiz.search = $('quizSearch').value; renderQuizzes(); }, 200);
-    const onReviewSearch = debounce(() => { state.review.search = $('reviewSearch').value; renderWrongQuestions(); }, 200);
-    $('assignSearch').addEventListener('input', onAssignSearch);
-    $('quizSearch').addEventListener('input', onQuizSearch);
-    $('reviewSearch').addEventListener('input', onReviewSearch);
-
-    $('assignCourse').addEventListener('change', (e) => { state.assign.course = e.target.value; renderAssignments(); });
-    $('assignSort').addEventListener('change', (e) => { state.assign.sort = e.target.value; renderAssignments(); });
-    $('quizCourse').addEventListener('change', (e) => { state.quiz.course = e.target.value; renderQuizzes(); });
-    $('quizSort').addEventListener('change', (e) => { state.quiz.sort = e.target.value; renderQuizzes(); });
-    $('reviewCourseFilters').addEventListener('click', (e) => {
-        const button = e.target.closest('button[data-review-course]');
-        if (!button) return;
-        state.review.course = button.dataset.reviewCourse;
-        renderReviewCourseFilters();
-        renderWrongQuestions();
-    });
+    bindPills('quizGradePills', 'quizGrade');
+    bindFilterControls('assign', 'assign', renderAssignments);
+    bindFilterControls('quizGrade', 'quizGrade', renderQuizGrades);
 
     document.querySelectorAll('#scoreYearToggle button').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.querySelectorAll('#scoreYearToggle button').forEach(x => x.classList.remove('active'));
-            btn.classList.add('active');
-            const val = btn.dataset.year;
-            state.scoreYearFilter = val;
-            const selectEl = $('scoreYearSelect');
-            if (selectEl) selectEl.value = val;
-            renderScoreDistributionChart();
-        });
+        btn.addEventListener('click', () => setScoreYearFilter(btn.dataset.year));
     });
-
-    const scoreSelect = $('scoreYearSelect');
-    if (scoreSelect) {
-        scoreSelect.addEventListener('change', (e) => {
-            const val = e.target.value;
-            state.scoreYearFilter = val;
-            document.querySelectorAll('#scoreYearToggle button').forEach(b => {
-                b.classList.toggle('active', b.dataset.year === val);
-            });
-            renderScoreDistributionChart();
-        });
-    }
+    $('scoreYearSelect')?.addEventListener('change', (e) => setScoreYearFilter(e.target.value));
 
     $('kpiGpa').addEventListener('click', () => $('transcriptSection').scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    $('kpiUrgent').addEventListener('click', () => goToFilteredTab('assignments', 'pending'));
-    $('kpiOnTime').addEventListener('click', () => goToFilteredTab('assignments', 'all'));
-    $('kpiQuiz').addEventListener('click', () => goToFilteredTab('quizzes', 'all'));
-
-    $('btnViewUrgent')?.addEventListener('click', () => goToFilteredTab('assignments', 'pending'));
+    $('kpiUrgent').addEventListener('click', () => goToAssignments('pending'));
+    $('kpiOnTime').addEventListener('click', () => goToAssignments('all'));
 
     document.querySelectorAll('.kpi-clickable').forEach(card => {
         card.addEventListener('keydown', (e) => {
@@ -1078,8 +758,9 @@ function bindEvents() {
     document.querySelectorAll('#transcriptSection .th-sortable').forEach(th => {
         th.addEventListener('click', () => {
             const key = th.dataset.sort;
-            if (state.transcriptSort.key === key) state.transcriptSort.dir = state.transcriptSort.dir === 'asc' ? 'desc' : 'asc';
-            else state.transcriptSort = { key, dir: 'asc' };
+            state.transcriptSort = state.transcriptSort.key === key
+                ? { key, dir: state.transcriptSort.dir === 'asc' ? 'desc' : 'asc' }
+                : { key, dir: 'asc' };
             document.querySelectorAll('#transcriptSection .th-sortable').forEach(t => t.classList.remove('asc', 'desc'));
             th.classList.add(state.transcriptSort.dir);
             renderCourses(state.courses);
@@ -1088,18 +769,18 @@ function bindEvents() {
 
     document.addEventListener('keydown', (e) => {
         if (e.key !== '/') return;
-        const tag = (document.activeElement && document.activeElement.tagName) || '';
+        const tag = document.activeElement?.tagName || '';
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
         e.preventDefault();
-        const searchInputs = { assignments: 'assignSearch', quizzes: 'quizSearch', review: 'reviewSearch' };
-        const input = $(searchInputs[state.activeTab] || 'assignSearch');
-        input.focus();
-        input.select();
+        const input = $('assignSearch');
+        if (input) {
+            input.focus();
+            input.select();
+        }
     });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    applyTheme(localStorage.getItem('dlu_theme') || 'dark', false);
     bindEvents();
     checkAuthState();
 });

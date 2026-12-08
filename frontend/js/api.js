@@ -18,56 +18,25 @@ const ApiService = {
         localStorage.removeItem('dlu_student_user');
     },
 
-    getAuthHeaders() {
-        const token = this.getToken();
-        return {
-            'Content-Type': 'application/json',
-            'Authorization': token ? `Bearer ${token}` : ''
-        };
+    async request(endpoint, options = {}, auth = true) {
+        const headers = { 'Content-Type': 'application/json', ...options.headers };
+        if (auth) {
+            const token = this.getToken();
+            headers.Authorization = token ? `Bearer ${token}` : '';
+        }
+        const response = await fetch(`${API_BASE_URL}${endpoint}`, { ...options, headers });
+        return response.json();
     },
 
-    async login(username, password) {
-        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    login(username, password) {
+        return this.request('/auth/login', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, password })
-        });
-        return await response.json();
+        }, false);
     },
 
-    async getSummary() {
-        const response = await fetch(`${API_BASE_URL}/student/summary`, {
-            headers: this.getAuthHeaders()
-        });
-        return await response.json();
-    },
-
-    async getDeadlines() {
-        const response = await fetch(`${API_BASE_URL}/student/deadlines`, {
-            headers: this.getAuthHeaders()
-        });
-        return await response.json();
-    },
-
-    async getCourses() {
-        const response = await fetch(`${API_BASE_URL}/student/courses`, {
-            headers: this.getAuthHeaders()
-        });
-        return await response.json();
-    },
-
-    async getQuizzes() {
-        const response = await fetch(`${API_BASE_URL}/student/quizzes`, {
-            headers: this.getAuthHeaders()
-        });
-        return await response.json();
-    },
-
-    async getWrongQuestions(courseKey = 'all') {
-        const qs = courseKey && courseKey !== 'all' ? `?courseKey=${encodeURIComponent(courseKey)}` : '';
-        const response = await fetch(`${API_BASE_URL}/student/wrong-questions${qs}`, {
-            headers: this.getAuthHeaders()
-        });
-        return await response.json();
-    }
+    getSummary()    { return this.request('/student/summary'); },
+    getDeadlines()  { return this.request('/student/deadlines'); },
+    getCourses()    { return this.request('/student/courses'); },
+    getQuizGrades() { return this.request('/student/quiz-grades'); }
 };
