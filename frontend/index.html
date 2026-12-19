@@ -124,11 +124,12 @@
                 <div class="tabs" role="tablist">
                     <button class="tab active" data-tab="assignments" role="tab" aria-controls="panel-assignments" aria-selected="true">
                         Bài tập & Hạn nộp
-                        <span class="tab-count" id="tabAssignCount">0</span>
                     </button>
                     <button class="tab" data-tab="quiz-grades" role="tab" aria-controls="panel-quiz-grades" aria-selected="false">
                         Điểm Quiz
-                        <span class="tab-count" id="tabQuizGradeCount">0</span>
+                    </button>
+                    <button class="tab" data-tab="announcements" role="tab" aria-controls="panel-announcements" aria-selected="false">
+                        Thông báo khóa học
                     </button>
                 </div>
 
@@ -206,6 +207,23 @@
                             <tbody id="quizGradesTableBody"></tbody>
                         </table>
                     </div>
+                </div>
+                <div class="tab-panel" id="panel-announcements" role="tabpanel" aria-label="Thông báo khóa học">
+                    <div class="table-scroll">
+                        <table class="custom-table">
+                            <thead>
+                                <tr>
+                                    <th>Thông báo</th>
+                                    <th>Môn học</th>
+                                    <th>Người đăng</th>
+                                    <th>Ngày đăng</th>
+                                    <th>Trả lời</th>
+                                </tr>
+                            </thead>
+                            <tbody id="announcementsTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div id="announcementDetail"></div>
                 </div>
             </section>
 

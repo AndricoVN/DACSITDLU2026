@@ -8,7 +8,7 @@ const jwt = require('jsonwebtoken');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'DLU_SuperSecretKey_2026';
+const JWT_SECRET = process.env.JWT_SECRET;
 
 app.use(cors());
 app.use(express.json());
@@ -16,7 +16,7 @@ app.use(express.static(path.join(__dirname, '../frontend')));
 
 const dbConfig = {
     user: process.env.DB_USER || 'sa',
-    password: process.env.DB_PASSWORD || 'SuperStrongPass123!',
+    password: process.env.DB_PASSWORD || '',
     server: process.env.DB_SERVER || 'sqlserver',
     port: parseInt(process.env.DB_PORT, 10) || 1433,
     database: process.env.DB_NAME || 'lms_datawarehouse_v2',
@@ -37,12 +37,12 @@ function authenticateToken(req, res, next) {
     const token = authHeader && authHeader.split(' ')[1];
     
     if (!token) {
-        return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập để tiếp tục.' });
+        return res.status(401).json({ success: false, message: 'Vui lÃ²ng Ä‘Äƒng nháº­p Ä‘á»ƒ tiáº¿p tá»¥c.' });
     }
 
     jwt.verify(token, JWT_SECRET, (err, user) => {
         if (err) {
-            return res.status(403).json({ success: false, message: 'Phiên làm việc đã hết hạn.' });
+            return res.status(403).json({ success: false, message: 'PhiÃªn lÃ m viá»‡c Ä‘Ã£ háº¿t háº¡n.' });
         }
         req.user = user;
         next();
@@ -63,7 +63,7 @@ app.post('/api/auth/login', async (req, res) => {
     const { username, password } = req.body;
     
     if (!username || !password) {
-        return res.status(400).json({ success: false, message: 'Vui lòng nhập tên đăng nhập và mật khẩu.' });
+        return res.status(400).json({ success: false, message: 'Vui lÃ²ng nháº­p tÃªn Ä‘Äƒng nháº­p vÃ  máº­t kháº©u.' });
     }
 
     try {
@@ -77,7 +77,7 @@ app.post('/api/auth/login', async (req, res) => {
             `);
 
         if (result.recordset.length === 0) {
-            return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại trên hệ thống DLU.' });
+            return res.status(401).json({ success: false, message: 'TÃ i khoáº£n khÃ´ng tá»“n táº¡i trÃªn há»‡ thá»‘ng DLU.' });
         }
 
         const user = result.recordset[0];
@@ -85,14 +85,14 @@ app.post('/api/auth/login', async (req, res) => {
         if (!user.IsStudent) {
             return res.status(403).json({ 
                 success: false, 
-                message: 'Cổng này chỉ dành riêng cho sinh viên. Giảng viên/Quản trị viên vui lòng sử dụng hệ thống quản trị.' 
+                message: 'Cá»•ng nÃ y chá»‰ dÃ nh riÃªng cho sinh viÃªn. Giáº£ng viÃªn/Quáº£n trá»‹ viÃªn vui lÃ²ng sá»­ dá»¥ng há»‡ thá»‘ng quáº£n trá»‹.' 
             });
         }
 
         if (user.IsSuspended) {
             return res.status(403).json({
                 success: false,
-                message: 'Tài khoản đang bị đình chỉ. Vui lòng liên hệ Phòng Đào tạo.'
+                message: 'TÃ i khoáº£n Ä‘ang bá»‹ Ä‘Ã¬nh chá»‰. Vui lÃ²ng liÃªn há»‡ PhÃ²ng ÄÃ o táº¡o.'
             });
         }
 
@@ -107,14 +107,14 @@ app.post('/api/auth/login', async (req, res) => {
         }
 
         if (!isMatch) {
-            return res.status(401).json({ success: false, message: 'Mật khẩu không chính xác.' });
+            return res.status(401).json({ success: false, message: 'Máº­t kháº©u khÃ´ng chÃ­nh xÃ¡c.' });
         }
 
         const mssv = resolveMssv(user.IdNumber, user.Username, user.Email);
         if (!mssv) {
             return res.status(403).json({
                 success: false,
-                message: 'Không xác định được MSSV 7 số từ tài khoản. Vui lòng liên hệ Phòng Đào tạo.'
+                message: 'KhÃ´ng xÃ¡c Ä‘á»‹nh Ä‘Æ°á»£c MSSV 7 sá»‘ tá»« tÃ i khoáº£n. Vui lÃ²ng liÃªn há»‡ PhÃ²ng ÄÃ o táº¡o.'
             });
         }
 
@@ -131,7 +131,7 @@ app.post('/api/auth/login', async (req, res) => {
 
         res.json({
             success: true,
-            message: 'Đăng nhập thành công!',
+            message: 'ÄÄƒng nháº­p thÃ nh cÃ´ng!',
             token,
             user: {
                 userKey: user.UserKey,
@@ -139,13 +139,13 @@ app.post('/api/auth/login', async (req, res) => {
                 idNumber: mssv,
                 fullName: user.FullName,
                 email: user.Email,
-                department: user.Department || 'Khoa Công nghệ Thông tin',
-                institution: user.Institution || 'Trường Đại học Đà Lạt'
+                department: user.Department || 'Khoa CÃ´ng nghá»‡ ThÃ´ng tin',
+                institution: user.Institution || 'TrÆ°á»ng Äáº¡i há»c ÄÃ  Láº¡t'
             }
         });
 
     } catch (err) {
-        res.status(500).json({ success: false, message: 'Lỗi server: ' + err.message });
+        res.status(500).json({ success: false, message: 'Lá»—i server: ' + err.message });
     }
 });
 
@@ -317,6 +317,37 @@ app.get('/api/student/quiz-grades', authenticateToken, studentRoute(async (query
         ORDER BY dc.CourseName ASC, dq.QuizName ASC;
     `);
     return result.recordset;
+}));
+
+const sanitizeAnnouncement = (html) => String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2');
+
+app.get('/api/student/announcements', authenticateToken, studentRoute(async (query) => {
+    const result = await query(`
+        SELECT TOP 100
+            fca.AnnouncementKey,
+            fca.SourceDiscussionID,
+            fca.ForumType,
+            fca.Title,
+            fca.Content,
+            fca.Pinned,
+            fca.ReplyCount,
+            fca.CreatedAt,
+            fca.ModifiedAt,
+            dc.CourseKey,
+            dc.CourseName,
+            dc.CourseShortName,
+            du.FullName AS AuthorName
+        FROM Fact_Course_Announcement fca
+        JOIN Dim_Course dc ON dc.CourseKey = fca.CourseKey
+        JOIN Fact_Enrollment de ON (de.CourseKey = dc.CourseKey AND de.UserKey = @userKey AND de.IsActive = 1)
+        LEFT JOIN Dim_User du ON du.UserKey = fca.AuthorUserKey
+        ORDER BY fca.Pinned DESC, fca.CreatedAt DESC;
+    `);
+    return result.recordset.map(row => ({ ...row, Content: sanitizeAnnouncement(row.Content) }));
 }));
 
 app.get('*', (req, res) => {

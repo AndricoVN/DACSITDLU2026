@@ -111,3 +111,23 @@ CREATE TABLE stag_Fact_Assign_Submissions (
     LastUpdated DATETIME2(7)
 );
 GO
+
+IF OBJECT_ID('dbo.stag_Fact_Course_Announcement', 'U') IS NULL
+BEGIN
+CREATE TABLE stag_Fact_Course_Announcement (
+    SourceDiscussionID BIGINT NOT NULL,
+    SourceForumID BIGINT,
+    CourseKey INT,
+    AuthorUserKey INT,
+    DateKey INT,
+    ForumType NVARCHAR(20),
+    Title NVARCHAR(1000),
+    Content NVARCHAR(MAX),
+    Pinned BIT,
+    ReplyCount INT,
+    CreatedAt DATETIME,
+    ModifiedAt DATETIME,
+    LastUpdated DATETIME2(7)
+);
+END
+GO

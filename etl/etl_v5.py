@@ -1,4 +1,9 @@
 import datetime
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
 import math
 import re
 import time
@@ -11,7 +16,7 @@ MARIADB_CONFIG = {
     "host": "mariadb",
     "port": 3306,
     "user": "moodleuser_v2",
-    "password": "ggppTkjJZGgW20ZpAB7B",
+    "password": os.environ.get("MARIADB_PASSWORD", ""),
     "database": "moodledb_v2",
     "charset": "utf8mb4",
 }
@@ -21,7 +26,7 @@ MSSQL_CONN_STR = (
     "SERVER=sqlserver,1433;"
     "DATABASE=lms_datawarehouse_v2;"
     "UID=sa;"
-    "PWD=SuperStrongPass123!;"
+    "PWD=" + os.environ.get("MSSQL_PASSWORD", "") + ";"
     "TrustServerCertificate=yes;"
     "Connection Timeout=30;"
 )
@@ -40,10 +45,10 @@ def fmt_duration(sec):
 
 
 def run_step(name, fn, *args):
-    print(f"Đang chạy {name}...", flush=True)
+    print(f"Äang cháº¡y {name}...", flush=True)
     t0 = time.perf_counter()
     count = fn(*args)
-    print(f"{name}: {count} dòng ({fmt_duration(time.perf_counter() - t0)})", flush=True)
+    print(f"{name}: {count} dÃ²ng ({fmt_duration(time.perf_counter() - t0)})", flush=True)
 
 
 def get_mariadb_conn():
@@ -95,14 +100,14 @@ def ts_to_datekey(ts):
 
 def calculate_letter_grade(score_10):
     if score_10 >= 8.5:
-        return "A", "Xuất sắc"
+        return "A", "Xuáº¥t sáº¯c"
     if score_10 >= 7.0:
-        return "B", "Khá"
+        return "B", "KhÃ¡"
     if score_10 >= 5.5:
-        return "C", "Trung bình"
+        return "C", "Trung bÃ¬nh"
     if score_10 >= 4.0:
-        return "D", "Trung bình yếu"
-    return "F", "Kém (Rớt môn)"
+        return "D", "Trung bÃ¬nh yáº¿u"
+    return "F", "KÃ©m (Rá»›t mÃ´n)"
 
 
 def grade_to_scale10(raw_val, max_val):
@@ -173,7 +178,7 @@ def sync_via_staging(s_conn, stg_table, target_table, key_cols, insert_cols, row
 
     total = staging_load(s_conn, stg_table, insert_cols, rows)
     if total == 0:
-        print(f"  CẢNH BÁO: {target_table} extract rỗng — bỏ qua, giữ dữ liệu cũ.", flush=True)
+        print(f"  Cáº¢NH BÃO: {target_table} extract rá»—ng â€” bá» qua, giá»¯ dá»¯ liá»‡u cÅ©.", flush=True)
         return 0
     staging_merge(s_conn, stg_table, target_table, key_cols, insert_cols, update_cols)
 
@@ -605,14 +610,14 @@ def run_phase(executor, label, tasks, run_started):
     for name in order:
         count, dt, err = results[name]
         if err is not None:
-            raise RuntimeError(f"{name} lỗi: {err}")
-        print(f"{name}: {count} dòng ({fmt_duration(dt)})", flush=True)
+            raise RuntimeError(f"{name} lá»—i: {err}")
+        print(f"{name}: {count} dÃ²ng ({fmt_duration(dt)})", flush=True)
 
 
 def run_etl():
     global RUN_STARTED
     t0 = time.perf_counter()
-    print("Bắt đầu ETL", flush=True)
+    print("Báº¯t Ä‘áº§u ETL", flush=True)
 
     m_conn = get_mariadb_conn()
     s_conn = get_mssql_conn()
@@ -620,7 +625,7 @@ def run_etl():
 
     try:
         with ProcessPoolExecutor(max_workers=4) as ex:
-            run_phase(ex, "Cụm 1", [
+            run_phase(ex, "Cá»¥m 1", [
                 ("Dim_User", "sync_dim_users", ()),
                 ("Dim_Course", "sync_dim_courses", ()),
                 ("Dim_Quiz", "sync_dim_quizzes", ()),
@@ -629,15 +634,15 @@ def run_etl():
 
             user_map, course_map, assign_map, quiz_map = load_lookups(s_conn)
 
-            run_phase(ex, "Cụm 2", [
+            run_phase(ex, "Cá»¥m 2", [
                 ("Fact_Enrollment", "sync_fact_enrollments", (user_map, course_map)),
                 ("Fact_Course_Grades", "sync_fact_course_grades", (user_map, course_map)),
                 ("Fact_Quiz_Grades", "sync_fact_quiz_grades", (user_map, quiz_map, course_map)),
                 ("Fact_Assign_Submissions", "sync_fact_assign_submissions", (user_map, assign_map, course_map)),
             ], RUN_STARTED)
-        print(f"Hoàn tất ETL ({fmt_duration(time.perf_counter() - t0)})")
+        print(f"HoÃ n táº¥t ETL ({fmt_duration(time.perf_counter() - t0)})")
     except Exception as e:
-        print(f"Lỗi ETL: {e}")
+        print(f"Lá»—i ETL: {e}")
         raise SystemExit(1)
     finally:
         m_conn.close()

@@ -4,6 +4,7 @@ const state = {
     deadlines: [],
     courses: [],
     quizGrades: [],
+    announcements: [],
     deadlinesFetchedAt: null,
     activeTab: 'assignments',
     assign: { status: 'pending', search: '', course: 'all', sort: 'due_asc' },
@@ -190,6 +191,10 @@ async function loadStudentData(silent = false) {
                 state.quizGrades = data || [];
                 populateCourseSelect($('quizGradeCourse'), state.quizGrades.map(q => q.CourseName), state.quizGrade.course);
                 renderQuizGrades();
+            }),
+            safeFetch('announcements', () => ApiService.getAnnouncements(), (data) => {
+                state.announcements = data || [];
+                renderAnnouncements();
             })
         ]);
         const fails = results.filter(r => !r).length;
@@ -294,7 +299,6 @@ function renderQuizGrades() {
             return (b.GradeScaled10 ?? -1) - (a.GradeScaled10 ?? -1);
         });
 
-    $('tabQuizGradeCount').textContent = state.quizGrades.filter(q => q.GradeStatus === 'graded').length;
 
     if (handleTableEmpty(
         tbody, state.quizGrades.length, list.length, 'quizGradeResultCount',
@@ -324,6 +328,32 @@ function renderQuizGrades() {
     }).join('');
 }
 
+function renderAnnouncements() {
+    const tbody = $('announcementsTableBody');
+    if (!tbody) return;
+    if (state.announcements.length === 0) {
+        tbody.innerHTML = emptyStateHTML('Chưa có thông báo', 'Các môn bạn đang học chưa có thông báo nào.');
+        return;
+    }
+    tbody.innerHTML = state.announcements.map((a, i) => `<tr class="announcement-row" data-index="${i}" style="cursor:pointer">
+        <td><div class="assign-name">${a.Pinned ? '<i class="fa-solid fa-thumbtack"></i> ' : ''}${escapeHtml(a.Title)}</div></td>
+        <td><span class="course-name">${escapeHtml(a.CourseName)}</span></td>
+        <td>${escapeHtml(a.AuthorName || '--')}</td>
+        <td>${fmtDate(a.CreatedAt)}</td>
+        <td>${a.ReplyCount ?? 0}</td>
+    </tr>`).join('');
+    tbody.querySelectorAll('.announcement-row').forEach(row => {
+        row.addEventListener('click', () => {
+            const a = state.announcements[Number(row.dataset.index)];
+            $('announcementDetail').innerHTML = `<div class="glass-card" style="margin-top:16px;padding:20px">
+                <h3>${escapeHtml(a.Title)}</h3>
+                <p class="section-desc">${escapeHtml(a.CourseName)} · ${escapeHtml(a.AuthorName || '--')} · ${fmtDate(a.CreatedAt)}</p>
+                <div>${a.Content || ''}</div>
+            </div>`;
+        });
+    });
+}
+
 function switchTab(tab) {
     state.activeTab = tab;
     document.querySelectorAll('#actionCenter .tab').forEach(t => {
@@ -333,6 +363,7 @@ function switchTab(tab) {
     });
     $('panel-assignments').classList.toggle('active', tab === 'assignments');
     $('panel-quiz-grades').classList.toggle('active', tab === 'quiz-grades');
+    $('panel-announcements').classList.toggle('active', tab === 'announcements');
 }
 
 function bindPills(rowId, filterKey) {
@@ -413,9 +444,6 @@ function renderAssignments() {
         const cat = assignCategory(i);
         return cat !== 'submitted' && cat !== 'unknown';
     }).length;
-    const tabCount = $('tabAssignCount');
-    tabCount.textContent = need;
-    tabCount.classList.toggle('alert', need > 0);
     const thRemaining = $('thRemaining');
     if (thRemaining) thRemaining.style.display = f.status === 'submitted' ? 'none' : '';
 

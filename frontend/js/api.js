@@ -38,5 +38,6 @@ const ApiService = {
     getSummary()    { return this.request('/student/summary'); },
     getDeadlines()  { return this.request('/student/deadlines'); },
     getCourses()    { return this.request('/student/courses'); },
-    getQuizGrades() { return this.request('/student/quiz-grades'); }
+    getQuizGrades() { return this.request('/student/quiz-grades'); },
+    getAnnouncements() { return this.request('/student/announcements'); }
 };

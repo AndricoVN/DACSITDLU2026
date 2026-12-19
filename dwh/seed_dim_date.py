@@ -1,8 +1,13 @@
 """
 seed_dim_date.py
-Sinh dữ liệu bảng Dim_Date từ 2000 đến 2030 vào SQL Server Data Warehouse
+Sinh dá»¯ liá»‡u báº£ng Dim_Date tá»« 2000 Ä‘áº¿n 2030 vÃ o SQL Server Data Warehouse
 """
 import datetime
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
 import pyodbc
 
 DWH_CONN_STR = (
@@ -10,12 +15,12 @@ DWH_CONN_STR = (
     "SERVER=sqlserver,1433;"
     "DATABASE=lms_datawarehouse_v2;"
     "UID=sa;"
-    "PWD=SuperStrongPass123!;"
+    "PWD=" + os.environ.get("MSSQL_PASSWORD", "") + ";"
     "TrustServerCertificate=yes;"
 )
 
 def get_day_name_vi(weekday_idx: int) -> str:
-    names = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+    names = ["Thá»© Hai", "Thá»© Ba", "Thá»© TÆ°", "Thá»© NÄƒm", "Thá»© SÃ¡u", "Thá»© Báº£y", "Chá»§ Nháº­t"]
     return names[weekday_idx]
 
 def seed_dates(start_year: int = 2000, end_year: int = 2030):
@@ -23,12 +28,12 @@ def seed_dates(start_year: int = 2000, end_year: int = 2030):
     end_date = datetime.date(end_year, 12, 31)
     delta = datetime.timedelta(days=1)
     
-    print(f"[*] Đang khởi tạo dữ liệu Dim_Date từ {start_date} đến {end_date}...")
+    print(f"[*] Äang khá»Ÿi táº¡o dá»¯ liá»‡u Dim_Date tá»« {start_date} Ä‘áº¿n {end_date}...")
     
     conn = pyodbc.connect(DWH_CONN_STR)
     cursor = conn.cursor()
     
-    # Dùng DELETE FROM thay vì TRUNCATE để không bị chặn bởi Foreign Key
+    # DÃ¹ng DELETE FROM thay vÃ¬ TRUNCATE Ä‘á»ƒ khÃ´ng bá»‹ cháº·n bá»Ÿi Foreign Key
     cursor.execute("DELETE FROM Dim_Date")
     conn.commit()
     
@@ -42,7 +47,7 @@ def seed_dates(start_year: int = 2000, end_year: int = 2030):
         day_of_month = current_date.day
         day_of_year = int(current_date.strftime("%j"))
         week_of_year = current_date.isocalendar()[1]
-        month_name = f"Tháng {current_date.month}"
+        month_name = f"ThÃ¡ng {current_date.month}"
         month_of_year = current_date.month
         quarter = (current_date.month - 1) // 3 + 1
         year = current_date.year
@@ -79,7 +84,7 @@ def seed_dates(start_year: int = 2000, end_year: int = 2030):
         
     cursor.close()
     conn.close()
-    print("[+] Hoàn tất nạp dữ liệu Dim_Date!")
+    print("[+] HoÃ n táº¥t náº¡p dá»¯ liá»‡u Dim_Date!")
 
 if __name__ == "__main__":
     seed_dates()

@@ -169,3 +169,28 @@ CREATE TABLE Fact_Assign_Submissions (
 );
 CREATE INDEX IX_FAS_User ON Fact_Assign_Submissions(UserKey);
 GO
+
+IF OBJECT_ID('dbo.Fact_Course_Announcement', 'U') IS NULL
+BEGIN
+CREATE TABLE Fact_Course_Announcement (
+    AnnouncementKey BIGINT IDENTITY(1,1) PRIMARY KEY,
+    SourceDiscussionID BIGINT NOT NULL UNIQUE,
+    SourceForumID BIGINT NULL,
+    CourseKey INT NULL,
+    AuthorUserKey INT NULL,
+    DateKey INT NULL,
+    ForumType NVARCHAR(20) NOT NULL,
+    Title NVARCHAR(1000) NOT NULL,
+    Content NVARCHAR(MAX) NULL,
+    Pinned BIT NOT NULL DEFAULT 0,
+    ReplyCount INT NOT NULL DEFAULT 0,
+    CreatedAt DATETIME NULL,
+    ModifiedAt DATETIME NULL,
+    LastUpdated DATETIME2(7) NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT FK_FCA_Course FOREIGN KEY (CourseKey) REFERENCES Dim_Course(CourseKey),
+    CONSTRAINT FK_FCA_Author FOREIGN KEY (AuthorUserKey) REFERENCES Dim_User(UserKey),
+    CONSTRAINT FK_FCA_Date FOREIGN KEY (DateKey) REFERENCES Dim_Date(DateKey)
+);
+CREATE INDEX IX_FCA_Course ON Fact_Course_Announcement(CourseKey);
+END
+GO
